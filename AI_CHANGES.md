@@ -1,8 +1,10 @@
 # Estado e histórico do HYDRAQ
 
-Versão atual: 214
+Versão atual: 215
 
 ## Resumo atual
+
+- Atualizações em direto (entrada 215): o navegador recebe apenas os campos e conversas alterados. Uma ligação lenta recebe o estado mais recente quando volta a conseguir ler, e uma ligação interrompida recupera sem reenviar pedidos. Validado no Chrome com três clientes Multi simulados.
 
 - Interface bilingue (entrada 214): inglês por omissão e português selecionável em Configurações → Idioma da interface. Preferência neste navegador, catálogos locais para textos fixos e dinâmicos, datas e números adaptados. Conteúdo das conversas, nomes, caminhos, chaves e respostas nativas preservados. Mudança de idioma e rascunho confirmados no Chrome.
 
@@ -2811,3 +2813,9 @@ Versão atual: 214
 - Inglês por omissão. O seletor em Configurações → Idioma da interface guarda a escolha no navegador e recarrega a página após guardar o rascunho. Os catálogos cobrem navegação, compositor, projetos, Git, sessões nativas, mascote, colaboração, Hydra e revisões, incluindo controlos de acessibilidade e textos dinâmicos.
 - Os textos da aplicação são traduzidos com interpolações preservadas. Conversas e respostas nativas conservam a língua original. Os módulos partilhados mantêm os textos do servidor e as datas e números da interface seguem a preferência do navegador.
 - Verificado: 117 testes focados passaram. O Chrome com cliente simulado confirmou o arranque em inglês, a troca nos dois sentidos, a persistência ao recarregar e a preservação do rascunho. A versão 214 está ativa na porta 4318, com os sete ficheiros da interface verificados, os cinco clientes ligados e 130 conversas preservadas.
+
+### 215 — 2026-11-11 — Codex — atualizações incrementais e recuperação da ligação
+
+- O servidor agrupa atualizações em intervalos de 100 ms e envia apenas os campos e conversas alterados desde a revisão entregue a cada navegador. Quando a ligação não acompanha, deixa de acumular estados completos e envia a diferença mais recente assim que a ligação volta a aceitar dados.
+- O navegador aplica as diferenças pela revisão do próprio fluxo. Se perder a ligação ou a revisão de base, volta a obter o estado atual, sem reenviar pedidos. Os clientes da interface anterior continuam a receber estados completos.
+- Verificado: 13 testes focados. O Chrome, com 10,6 MB de histórico simulado e três participantes no Multi, recebeu as respostas em direto e após interrupção forçada da ligação, sem recarregar a página nem duplicar pedidos. Falta validar com os clientes nativos. A instância na porta 4318 requer reinício.

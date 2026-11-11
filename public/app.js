@@ -2641,16 +2641,48 @@ $('#reconnect').addEventListener('click',async()=> {
   finally { $('#reconnect').disabled = false; }
 });
 
+function applyStateDelta(previous, patch) {
+  if (!previous || previous.stateInstance !== patch.stateInstance ||
+      previous.stateRevision !== patch.baseRevision || patch.stateRevision <= patch.baseRevision) {
+    throw new Error('State stream revision mismatch');
+  }
+  const next = { ...previous, ...patch.fields, stateRevision: patch.stateRevision };
+  for (const field of patch.removed) delete next[field];
+  if (patch.order || patch.conversations.length) {
+    const conversations = new Map(previous.conversations.map(conversation => [conversation.id, conversation]));
+    for (const conversation of patch.conversations) conversations.set(conversation.id, conversation);
+    next.conversations = (patch.order || [...conversations.keys()]).map(id => conversations.get(id));
+  }
+  return next;
+}
+
 function listen() {
   events?.close();
-  events = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
-  events.addEventListener('state',event=> {
+  const source = events = new EventSource(`/api/events?delta=1&token=${encodeURIComponent(token)}`);
+  // HTTP responses may be ahead of the stream. Keep its patch base independent of UI state.
+  let streamState;
+  function receive(event, patch) {
+    if (events !== source || source.readyState === EventSource.CLOSED) return;
+    try {
+      const data = JSON.parse(event.data);
+      streamState = patch ? applyStateDelta(streamState, data) : data;
+    } catch {
+      recover();
+      return;
+    }
     recoveryDelay = 1000;
-    accept(JSON.parse(event.data));
+    if (state?.stateInstance === streamState.stateInstance && state.stateRevision > streamState.stateRevision) return;
+    accept({ ...streamState, conversations: [...streamState.conversations] });
     render();
-  });
-  events.onerror = () => {
-    events.close();
+  }
+  source.addEventListener('state', event => receive(event, false));
+  source.addEventListener('state-delta', event => receive(event, true));
+  source.onerror = recover;
+
+  function recover() {
+    if (events !== source) return;
+    source.close();
+    events = null;
     $('#connection-state').textContent = uiText('○ Ligação local interrompida');
     $('#send').disabled = true;
     $('#notice').textContent = uiText('A ligação ao HYDRAQ foi interrompida. A página volta a ligar automaticamente; os pedidos não são reenviados.');
@@ -2658,7 +2690,7 @@ function listen() {
     clearTimeout(recoveryTimer);
     recoveryTimer = setTimeout(()=>boot(true),recoveryDelay);
     recoveryDelay = Math.min(recoveryDelay*2,8000);
-  };
+  }
 }
 
 async function boot(recovering = false) {
