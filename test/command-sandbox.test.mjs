@@ -93,7 +93,7 @@ test('caminhos de escrita: dentro do projeto, com ligações resolvidas e fora d
 test('hook do principal: comandos confinados, ferramentas de ficheiros só dentro do projeto',async t=>{
  const {cwd,outside}=await project(t),policy=hydraPolicy(['read_dialogue'],{write:true,cwd}),call=(name,args)=>decide({toolCall:{name,args},artifactDirectoryPath:outside+'/artefactos'},policy);
  const command=call('run_command',{CommandLine:'touch a.txt',Cwd:cwd});
- assert.equal(command.decision,'allow');assert.match(command.overwrite.CommandLine,/^'\/usr\/bin\/bwrap'/);assert.deepEqual(Object.keys(command.overwrite),['CommandLine']);
+ assert.equal(command.decision,'allow');assert.match(command.overwrite.CommandLine,/^\/usr\/bin\/bwrap /);assert.deepEqual(Object.keys(command.overwrite),['CommandLine']);
  assert.equal(call('run_command',{}).decision,'deny');
  for(const name of ['write_file','write_to_file','replace_file_content','multi_replace_file_content','edit_file'])for(const key of ['Path','TargetFile']){
   assert.equal(call(name,{[key]:cwd+'/a.txt'}).decision,'ask',name);
@@ -176,7 +176,7 @@ test('revisor do agy: cada comando corre só de leitura, e um programa configura
  for(const policy of [hydraPolicy(['read_dialogue'],{cwd}),readOnlyPolicy(cwd)]){
   await openGuard(directory,'conv-1234',policy);
   const hook=(name,args)=>JSON.parse(execFileSync('sh',['-c',guardCommand({directory})],{input:JSON.stringify({conversationId:'conv-1234',stepIdx:1,toolCall:{name,args}})}).toString());
-  const answer=hook('run_command',{CommandLine:'git status --short',Cwd:cwd});assert.equal(answer.decision,'allow');assert.match(answer.overwrite.CommandLine,/^'\/usr\/bin\/bwrap'/);
+  const answer=hook('run_command',{CommandLine:'git status --short',Cwd:cwd});assert.equal(answer.decision,'allow');assert.match(answer.overwrite.CommandLine,/^\/usr\/bin\/bwrap /);
   const seen=spawnSync('/usr/bin/bash',['-c',answer.overwrite.CommandLine],{cwd,encoding:'utf8'});assert.equal(seen.status,0,seen.stderr);assert.match(seen.stdout,/a\.txt/,'o git status continua a funcionar');assert.equal(await exists(marker),false);
   assert.equal(hook('run_command',{CommandLine:'touch x',Cwd:cwd}).decision,'deny','o filtro continua');
   const write=spawnSync('/usr/bin/bash',['-c',confinedCommand('touch escrito.txt',cwd,false)],{cwd});assert.notEqual(write.status,0);assert.equal(await exists(cwd+'/escrito.txt'),false);

@@ -26,9 +26,20 @@ if(args.includes('/usage')) {
 if(args.includes('--dangerously-skip-permissions'))process.exit(9);
 if(!args.includes('--disable-slash-commands'))process.exit(8);
 if(process.env.GEMINI_API_KEY||process.env.ANTHROPIC_API_KEY)process.exit(7);
+let processSettings=null;
+if(args.includes('--settings')) {
+  try { processSettings=JSON.parse(args[args.indexOf('--settings')+1]); }
+  catch { process.stderr.write('Error: --settings must be a JSON object\n'); process.exit(1); }
+}
+if(process.env.FAKE_AGY_ARGS_LOG) appendFileSync(process.env.FAKE_AGY_ARGS_LOG, JSON.stringify(args)+'\n');
 const nativeId=args.includes('--conversation')?args[args.indexOf('--conversation')+1]:'native-'+process.pid;
+if(nativeId.startsWith('unknown-')) {
+  emit({event:'result',result:{conversation_id:nativeId,status:'ERROR',response:'',error:`conversation "${nativeId}" not found`}});
+  process.stderr.write(`error: conversation "${nativeId}" not found\n`);
+  process.exit(1);
+}
 const model=args[args.indexOf('--model')+1];
-const mode=args.includes('--mode')?args[args.indexOf('--mode')+1]:'request-review';
+const mode=args.includes('--mode')?args[args.indexOf('--mode')+1]:(processSettings?.toolPermission||'request-review');
 let count=0;
 process.on('SIGINT',()=>{if(process.env.FAKE_AGY_STOP==='warm'){emit({event:'result',result:{conversation_id:nativeId,status:'CANCELED',response:''}});return;}if(process.env.FAKE_AGY_STOP==='native'){emit({event:'result',result:{conversation_id:nativeId,status:'ERROR',error:'interrupted',response:''}});process.exit(1);}if(process.env.FAKE_AGY_STOP!=='confirmed')process.exit(1);emit({event:'result',result:{conversation_id:nativeId,status:'CANCELED',response:''}});process.exit(0);});
 try{count=JSON.parse(readFileSync('.fake-agy-'+nativeId,'utf8')).count;}catch{}

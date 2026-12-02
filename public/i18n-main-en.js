@@ -268,6 +268,8 @@ Passagem rápida: sem pedido adicional|Quick handoff: no additional request
 Pede ao agy o modo accept-edits. O efeito depende também da política de permissões configurada no cliente original.|Requests agy's accept-edits mode. The effect also depends on the permission policy configured in the original client.
 Permitir sempre pode guardar a autorização na configuração do Cursor para pedidos futuros.|Always allow may save the approval in Cursor's configuration for future requests.
 Pesquisas e páginas consultadas.|Searches and pages consulted.
+O modelo guardado ({0}) já não está disponível no catálogo atual. Escolhe outro modelo para continuar; o histórico mantém-se.|The saved model ({0}) is no longer available in the current catalog. Choose another model to continue; history is preserved.
+Chat normal por ACP com autorizações pontuais na conversa; Multi e Hydra usam stream-json. Só leitura e Projeto confinado exigem isolamento bwrap verificado. Sem injeção no mesmo turno nativo.|Normal chat uses ACP with one-shot approvals in the conversation; Multi and Hydra use stream-json. Read only and Project confined require verified bwrap isolation. No injection into the same native turn.
 Políticas nativas do agy. Durante a execução: redirecionar com interrupção confirmada e retoma, ou enviar depois. Não há injeção no mesmo turno nativo.|Native agy policies. While running: redirect with confirmed interruption and resume, or send later. No injection into the same native turn.
 Ponto de segurança guardado · |Checkpoint saved ·\u0020
 Ponto de segurança · |Checkpoint ·\u0020
