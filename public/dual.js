@@ -1,6 +1,6 @@
 import { t as uiText } from './i18n.js';
 import { quotaUsageView } from './turn-quotas.js';
-import {glyph,PanelKit} from './opinions.js';
+import {glyph,PanelKit,rerouteLabel} from './opinions.js';
 
 const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
 const names={codex:'Codex',claude:'Claude Code',antigravity:'Antigravity',cursor:'Cursor',opencode:'OpenCode'};
@@ -500,7 +500,7 @@ export class DualUI{
    for(const part of parts){
     const {delivery}=part,owner=this.conversation(delivery.conversationId),turn=owner?.turns?.find(t=>t.requestId===delivery.requestId),status=dualPanelState(delivery,turn);
     const panel=this.panels.panel({key:'dual:'+round.id+':'+part.key,client:delivery.provider,title:names[delivery.provider]||delivery.provider,role:'dual'});
-    panel.meta.textContent=this.modelLabel(delivery.provider,delivery);
+    panel.meta.textContent=turn?.modelReroute ? rerouteLabel(turn.modelReroute) : this.modelLabel(delivery.provider,delivery);
     this.panels.status(panel,status.label,status.tone);panel.panel.dataset.live=String(status.live);panel.panel.toggleAttribute('data-attention',Boolean(status.attention));
     labels.push(`${shortName(delivery.provider)}: ${status.label}`);running||=status.live;
     const answers=part.answers.map(i=>articles.get(i)).filter(Boolean);

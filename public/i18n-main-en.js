@@ -1,4 +1,10 @@
 export const mainEnglish = Object.fromEntries(`
+Modelo encaminhado: {0} → {1}|Model rerouted: {0} → {1}
+Ver alterações deste pedido|View changes for this turn
+Diff parcial: atingido o limite de texto guardado.|Partial diff: the stored text limit was reached.
+Rever seleção|Review selection
+Comentar seleção no rascunho|Quote selection in draft
+Seleciona primeiro as linhas do diff.|Select lines in the diff first.
 Modo Perguntar do Cursor: responde e analisa, sem alterar ficheiros.|Cursor Ask mode: replies and analyses without changing files.
 agy original · Gemini e Claude da tua conta|Original agy · Gemini and Claude from your account
 Medido pela HYDRAQ entre os eventos recebidos|Measured by HYDRAQ between received events

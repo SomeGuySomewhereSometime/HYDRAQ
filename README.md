@@ -65,6 +65,12 @@ Na caixa de mensagem, o **ícone de microfone junto de Enviar** grava em portugu
 
 O servidor precisa de `GROQ_API_KEY` no seu ambiente; depois de a configurar, reinicia o servidor. A chave nunca é entregue ao navegador. O áudio é enviado à Groq apenas ao terminar, fica em memória no HYDRAQ e não é guardado no histórico nem em ficheiros; só o texto enviado segue para o cliente escolhido. Os limites do plano Groq aplicam-se à organização. Não há reenvio nem troca automática de modelo se a quota acabar. O navegador precisa de suportar captura de microfone e MediaRecorder (por exemplo, Chrome em localhost).
 
+## Revisão de um pedido Codex
+
+Ativa **Planear** para usar o modo de planeamento nativo. O perfil de permissões e o modelo continuam a ser escolhidos no compositor. O Codex pode fazer perguntas durante o pedido e recebe as respostas na mesma sessão.
+
+Na resposta, **Ver alterações deste pedido** abre o diff comunicado pelo Codex nesse turno. Seleciona linhas e usa **Comentar seleção no rascunho** ou **Rever seleção** para preparar um parecer com o excerto. O texto só é enviado quando confirmares. Cada turno conserva até 180 000 caracteres do diff, com aviso quando estiver parcial. Os diffs históricos dependem dos eventos guardados a partir da versão 220. Quando o serviço comunicar um reencaminhamento de modelo, a resposta identifica a origem e o destino.
+
 ## Codex no terminal original
 
 Depois do primeiro pedido, usa **Abrir no terminal · Codex**, por baixo da caixa de mensagens (também em **Configurações e detalhes → Codex original**). Continuas a mesma sessão, com memória/MCP, anexos e revisões preparados pela HYDRAQ. Podes fechar o browser; mantém o servidor HYDRAQ em execução. Fechar o terminal não cancela a tarefa. Para voltar a escrever na interface, espera que termine e escolhe **Continuar na HYDRAQ**, no mesmo sítio, junto a «Codex no terminal».

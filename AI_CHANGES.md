@@ -1,8 +1,10 @@
 # Estado e histórico do HYDRAQ
 
-Versão atual: 219
+Versão atual: 220
 
 ## Resumo atual
+
+- Codex (entrada 220): perguntas nativas, modo Planear explícito, revisão do diff por pedido e aviso de modelo reencaminhado.
 
 - Redirecionamento Antigravity (entrada 219): a fila aguarda o resultado nativo e o fecho do processo anterior antes de retomar.
 
@@ -2855,3 +2857,9 @@ Versão atual: 219
 
 - Conservado o turno stream-json até receber o fecho do processo interrompido. Em ACP, um cancelamento confirmado encerra o processo antigo e liberta a mesma sessão nativa para a continuação.
 - Testes com clientes simulados: 76 de Antigravity e mensagens em fila passaram. Os 25 testes de projetos passaram, incluindo a recusa de arquivo com uma aprovação ACP pendente.
+
+### 220 — 2026-12-02 — Codex — perguntas, planeamento e revisão por pedido
+
+- O adaptador aceita as duas grafias da pergunta interativa e preserva o método nativo na ligação do terminal. Cada pedido explicita o modo de colaboração, o modelo e o raciocínio. O seletor Planear é independente da política de acesso.
+- O diff nativo fica associado ao turno, com limite de 180 000 caracteres e aviso de truncagem. A seleção de linhas pode seguir para o rascunho ou abrir a revisão de implementação. Um reencaminhamento comunicado pelo serviço identifica origem, destino e motivo, preservando a escolha do próximo pedido.
+- Validação: suíte completa com 958 testes aprovados e 115 testes focados após os ajustes finais. Chrome em instância descartável confirmou aviso de diff parcial, modelo e ambos os destinos do excerto. O cliente real 0.171.0 anunciou plan/default e abriu uma sessão efémera. As interações de inferência foram simuladas. Sem reinício do servidor principal.

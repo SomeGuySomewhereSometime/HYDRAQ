@@ -432,3 +432,44 @@ test('reinício não transforma uma orientação sem confirmação em recebida',
     assert.match(other.conversation('saved').messages[0].error,/não foi reenviada/);
   } finally {await other.close();}
 });
+
+test('Codex plan asks a native question, returns the answer and clears plan on the next turn', async t => {
+  const {hydraq, client, directory} = await setup(t);
+  await hydraq.connect();
+  const chat = await conversation(hydraq, directory);
+  const calls = [];
+  const call = client.call.bind(client);
+  client.call = (method, params, ...options) => {
+    if (method === 'turn/start') calls.push(params);
+    return call(method, params, ...options);
+  };
+  await hydraq.send(chat.id, 'interactive-plan', 'first', {permissionPolicy:{profile:'native', plan:true}});
+  await waitFor(() => hydraq.approvals.size === 1);
+  const question = [...hydraq.approvals.values()][0];
+  assert.equal(question.wireMethod, 'item/tool/requestUserInput');
+  assert.equal(question.method, 'tool/requestUserInput');
+  hydraq.respond(question.id, {answers:{choice:'README.md'}});
+  await waitFor(() => chat.status === 'completed');
+  assert.deepEqual(JSON.parse(chat.messages.at(-1).text), {answers:{choice:{answers:['README.md']}}});
+  const first = chat.turns[0];
+  const notify = (method, params) => client.emit('notification', {method, params:{threadId:chat.threadId,turnId:first.id,...params}});
+  notify('turn/diff/updated', {diff:'a'.repeat(180001)});
+  assert.equal(first.diffTruncated, true);
+  assert.equal(first.diff.length, 180000);
+  notify('model/rerouted', {fromModel:'gpt-test',toModel:'gpt-other',reason:'test'});
+  await hydraq.send(chat.id, 'hello', 'second', {sandbox:'read-only'});
+  await waitFor(() => chat.status === 'completed');
+  assert.deepEqual(calls.map(c=>[c.collaborationMode.mode,c.model,c.collaborationMode.settings.model,c.sandboxPolicy.type]), [
+    ['plan','gpt-test','gpt-test','workspaceWrite'],['default','gpt-test','gpt-test','readOnly'],
+  ]);
+  assert.equal(chat.diff, '');
+  notify('turn/diff/updated', {diff:'+late'});
+  assert.equal(chat.diff, '');
+  await hydraq.persist();
+  const [saved,second] = JSON.parse(await readFile(path.join(directory,'state.json'),'utf8')).conversations[0].turns;
+  assert.equal(saved.diff, '+late');
+  assert.equal(saved.diffTruncated, false);
+  assert.equal(saved.modelReroute.to, 'gpt-other');
+  assert.equal(saved.model, 'gpt-test');
+  assert.equal(second.modelReroute, undefined);
+});

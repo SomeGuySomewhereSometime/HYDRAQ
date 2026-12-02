@@ -41,7 +41,7 @@ const progressStart = () => {
 createInterface({input:process.stdin}).on('line',line=> {
   const message = JSON.parse(line);
   if (!message.method) {
-    if (message.id === approval) { complete(message.error ? 'Escalada recusada' : approval.startsWith('elicit-') ? JSON.stringify(message.result) : `Decisão: ${message.result.decision}`); approval = null; }
+    if (message.id === approval) { complete(message.error ? 'Escalada recusada' : (approval.startsWith('elicit-') || approval.startsWith('question-')) ? JSON.stringify(message.result) : `Decisão: ${message.result.decision}`); approval = null; }
     return;
   }
   const result = value => send({id:message.id,result:value});
@@ -72,6 +72,11 @@ createInterface({input:process.stdin}).on('line',line=> {
     send({method:'turn/started',params:{threadId:active.threadId,turn:{id:active.turnId,status:'inProgress'}}});
     send({method:'item/completed',params:{...active,item:{id:randomUUID(),type:'userMessage',content:message.params.input}}});
     result({turn:{id:active.turnId,status:'inProgress'}});
+    if (text === 'interactive-plan') {
+      approval = 'question-' + sequence;
+      send({id:approval,method:'item/tool/requestUserInput',params:{...active,questions:[{id:'choice',question:'Which file?',header:'File'}]}});
+      return;
+    }
     if (text === 'hold') return;
     if (text === 'many-tools') {
       send({method:'item/completed',params:{...active,item:{id:'first-file',type:'fileChange',status:'completed',changes:[{path:'first.txt'}]}}});

@@ -17,7 +17,7 @@ import { ProjectMemoryUI } from './project-memory.js';
 import { CollaborationUI } from './collaboration.js';
 import { ModelPicker } from './model-picker.js';
 import { quotaUsageView } from './turn-quotas.js';
-import { OpinionUI, opinionResultAnchors, diagnosticsView } from './opinions.js';
+import { OpinionUI, opinionResultAnchors, diagnosticsView, rerouteLabel, opinionMessageKey } from './opinions.js';
 import { Layout, Tooltips, AppearanceMenu, ClientColors, APPEARANCES, COLUMNS } from './layout.js';
 // A server started before the dual routes does not serve dual.js: the composer then works without Dual.
 const permissionModule = await import('./permissions.js').catch(()=>null);
@@ -373,7 +373,7 @@ function renderPermissionTips() {
   $('#sandbox').dataset.tip = uiText`Permissões: ${option?.[2] || uiText('acesso do cliente ao projeto.')}${planMode && supported ? uiText(' Planear pede um plano ao cliente. Vê as proteções no painel Modo.') : ''}`;
 }
 function saveSettingsDraft() {
-  settingDrafts.set(settingsKey(), { model: $('#model').value, effort: $('#effort').value, sandbox: sandboxValue(), context: $('#context').value || null, fast: $('#fast').checked });
+  settingDrafts.set(settingsKey(), { plan: planMode, model: $('#model').value, effort: $('#effort').value, sandbox: sandboxValue(), context: $('#context').value || null, fast: $('#fast').checked });
 }
 // The member shown in the composer reads its controls; the other keeps its draft or its last round's choice.
 function dualMemberSettings(record, key, fallbackProvider) {
@@ -598,6 +598,7 @@ function renderSettings(conversation) {
     populateCursorOptions(draft?.context ?? pendingSettings?.context ?? basis?.context ?? defaults.context, draft?.fast ?? pendingSettings?.fast ?? basis?.fast ?? defaults.fast ?? false);
     if (conversation) setSandbox(draft?.sandbox || pendingSettings?.sandbox || (switching(conversation) ? saferSandbox(conversation.sandbox, basis?.sandbox, provider) : basis?.sandbox || conversation.sandbox));
     else setSandbox(draft?.sandbox || 'workspace-write');
+    if (provider === 'codex' && draft?.plan !== undefined) planMode = draft.plan;
     settingsOwner = owner;
     settingsBaseline = baseline;
   }
@@ -995,12 +996,56 @@ function hydraRequest({ message, record }) {
   return article;
 }
 
+function turnDiffView(turn, owner, message) {
+  const details = element('details', 'handoff-context');
+  details.append(element('summary', '', uiText('Ver alterações deste pedido')));
+  if (turn.diffTruncated) details.append(element('p', '', uiText('Diff parcial: atingido o limite de texto guardado.')));
+  const source = element('pre', '', turn.diff);
+  source.tabIndex = 0;
+  const quote = element('button', 'secondary-button', uiText('Comentar seleção no rascunho'));
+  quote.type = 'button';
+  let excerpt = '';
+  const remember = () => {
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || !source.contains(selection.anchorNode) || !source.contains(selection.focusNode)) return;
+    if (selection.isCollapsed) { excerpt = ''; return; }
+    const range = selection.getRangeAt(0);
+    const prefix = range.cloneRange();
+    prefix.selectNodeContents(source);
+    prefix.setEnd(range.startContainer, range.startOffset);
+    const preceding = prefix.toString().split('\n').slice(0, -1);
+    const file = preceding.findLastIndex(line => line.startsWith('diff --git '));
+    const hunk = preceding.slice(Math.max(file, 0)).findLast(line => line.startsWith('@@ '));
+    excerpt = [preceding[file], hunk, selection.toString()].filter(Boolean).join('\n');
+  };
+  source.addEventListener('pointerup', remember);
+  source.addEventListener('keyup', remember);
+  quote.addEventListener('click', () => {
+    remember();
+    if (!excerpt) return toast(uiText('Seleciona primeiro as linhas do diff.'));
+    const prompt = $('#prompt');
+    prompt.value += (prompt.value ? '\n\n' : '') + excerpt + '\n';
+    prompt.dispatchEvent(new Event('input', {bubbles:true}));
+    prompt.focus();
+  });
+  const review = element('button', 'secondary-button', uiText('Rever seleção'));
+  review.type = 'button';
+  review.addEventListener('click', () => {
+    remember();
+    if (!excerpt) return toast(uiText('Seleciona primeiro as linhas do diff.'));
+    const key = opinionMessageKey(message, owner.messages.indexOf(message));
+    opinionUI.choose(owner, key, 'assistant', undefined, {mode:'implementation', focus:excerpt});
+  });
+  details.append(source, quote, review);
+  return details;
+}
+
 function renderMessages(conversation) {
   const group = companionTranscriptOwners(state?.conversations || [], conversation, members(conversation));
   const liveTask = hydraOn() ? hydraTask(conversation)?.id || claudexUI?.selected || null : null;
   const hydra = claudexUI?.transcript(group, liveTask) || { tasks: [], entries: [], shown: new Set(), signature: '' };
   const opinionState=opinionUI.viewState();
-  const signature = JSON.stringify([conversation?.id,hydraOn(),hydra.signature,dualUI?.signature(conversation),opinionUI.archiveRevision,state.opinions?.archivedGroups,opinionState?.batches.map(b=>[b.id,b.conversationId,b.sourceKey]),opinionState?.automatic?.cycles.map(c=>[c.id,c.conversationId,c.requestId,c.returnRequestId,c.status]),opinionState?.merges.map(m=>[m.id,m.requestId,m.jobIds]), group.map(entry => [entry.id, entry.messages, entry.items?.filter(i=>i.turnId===entry.turns?.at(-1)?.id).map(i=>[i.id,i.type,i.status,i.summary]), entry.turns?.map(turn=>[turn.id,turn.requestId,turn.status,turn.usage,turn.nativeTurnUsage,turn.diagnostics,turn.quotaUsage]), entry.handoffState])]);
+  const signature = JSON.stringify([conversation?.id,hydraOn(),hydra.signature,dualUI?.signature(conversation),opinionUI.archiveRevision,state.opinions?.archivedGroups,opinionState?.batches.map(b=>[b.id,b.conversationId,b.sourceKey]),opinionState?.automatic?.cycles.map(c=>[c.id,c.conversationId,c.requestId,c.returnRequestId,c.status]),opinionState?.merges.map(m=>[m.id,m.requestId,m.jobIds]), group.map(entry => [entry.id, entry.messages, entry.items?.filter(i=>i.turnId===entry.turns?.at(-1)?.id).map(i=>[i.id,i.type,i.status,i.summary]), entry.turns?.map(turn=>[turn.id,turn.requestId,turn.status,turn.usage,turn.nativeTurnUsage,turn.diagnostics,turn.quotaUsage,turn.diff,turn.diffTruncated,turn.modelReroute]), entry.handoffState])]);
   if (signature === messageSignature) {opinionUI.refresh();dualUI?.refreshSyntheses();return;}
   // A token-only update in a normal conversation changes one body, preserving all
   // other nodes, selection, expanded code blocks and scroll anchors.
@@ -1109,8 +1154,12 @@ function renderMessages(conversation) {
     } else {
       article.append(markdown(message.text, message.id));
       if (message.streaming) article.lastElementChild.append(element('span','streaming-indicator'));
-      const turn = owner.turns?.find(turn => turn.requestId === message.requestId || turn.id === message.turnId);
-      const finalMessage = !owner.messages.slice(owner.messages.indexOf(message) + 1).some(next => next.role === 'assistant' && (next.requestId === message.requestId || next.turnId === message.turnId));
+      const turn = owner.turns?.find(turn => (message.requestId && turn.requestId === message.requestId) || (message.turnId && turn.id === message.turnId));
+      const finalMessage = !owner.messages.slice(owner.messages.indexOf(message) + 1).some(next => next.role === 'assistant' && ((message.requestId && next.requestId === message.requestId) || (message.turnId && next.turnId === message.turnId)));
+      if (finalMessage && owner.provider === 'codex' && turn) {
+        if (turn.modelReroute) article.append(element('p', 'message-model', rerouteLabel(turn.modelReroute)));
+        if (turn.diff) article.append(turnDiffView(turn, owner, message));
+      }
       if(turn?.usage&&finalMessage&&owner.provider==='opencode')article.append(element('p','message-usage',uiText`OpenCode · Entrada: ${formatTokens(turn.usage.inputTokens)} · Saída: ${formatTokens(turn.usage.outputTokens)} · Custo: ${Number.isFinite(turn.costUSD)?turn.costUSD+' USD':uiText('não medido')}`));
       if(turn?.usagePartial&&finalMessage)article.append(element('p','message-usage',uiText('Consumo parcial: faltam contadores de um ciclo.')));
       if (turn?.usage && finalMessage && owner.provider!=='opencode') article.append(element('p', 'message-usage', uiText`Entrada: ${formatTokens(turn.usage.inputTokens)} · Em cache: ${formatTokens(turn.usage.cachedInputTokens)} (${turn.usage.cachePercent}%) · Sem cache: ${formatTokens(turn.usage.uncachedInputTokens)}`));

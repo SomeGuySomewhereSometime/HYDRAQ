@@ -2,6 +2,11 @@ import { locale as uiLocale } from './i18n.js';
 import { t as uiText } from './i18n.js';
 import { quotaUsageView } from './turn-quotas.js';
 import {elicitationForm} from './elicitation.js';
+export function rerouteLabel(route) {
+  const label = uiText`Modelo encaminhado: ${route.from} → ${route.to}`;
+  return route.reason ? label + ' · ' + route.reason : label;
+}
+
 export function diagnosticsView(diagnostics = []) {
   const section=document.createElement('section');section.className='native-diagnostics';
   section.setAttribute('role','status');section.setAttribute('aria-label',uiText('Diagnóstico do cliente'));
@@ -347,7 +352,7 @@ export class OpinionUI{
   if(view.signature===signature)return false;view.signature=signature;
   const live=active(job),deciding=Boolean(job.approvals?.length),focused=view.panel.contains(document.activeElement)?document.activeElement:null;
   view.panel.dataset.live=String(live&&!deciding);view.panel.dataset.status=deciding?'waiting':job.status;view.panel.toggleAttribute('data-attention',deciding);
-  view.meta.replaceChildren(document.createTextNode([uiText('Revisor'),this.modelName(job.provider,job.model),effortLabels[job.effort]||job.effort].filter(Boolean).join(' · ')));
+  view.meta.replaceChildren(document.createTextNode([job.modelReroute ? rerouteLabel(job.modelReroute) : uiText('Revisor'),this.modelName(job.provider,job.model),effortLabels[job.effort]||job.effort].filter(Boolean).join(' · ')));
   view.meta.title=job.allowWrite?uiText('Escrita explicitamente ativada · autorizações nativas'):uiText('Planear / só leitura · não edita ficheiros');
   if(job.allowWrite)view.meta.append(node('span','review-panel-tag',uiText('Escrita ativada')));
   this.statusPill(view,deciding?uiText('Aguarda decisão'):statuses[job.status]||job.status,deciding?'warn':live?'active':job.status==='completed'?'done':['failed','uncertain','interrupted'].includes(job.status)?'failed':'idle');
@@ -488,6 +493,7 @@ export class OpinionUI{
 
     const header=node('header','message-header'),avatar=node('span','avatar',({codex:'C',claude:'C',antigravity:'A',cursor:'G',opencode:'O'})[job.provider]),model=this.getState().providers[job.provider]?.models.find(m=>m.id===job.model),time=node('time','',new Date(job.startedAt||job.createdAt).toLocaleTimeString(uiLocale(),{hour:'2-digit',minute:'2-digit'}));avatar.setAttribute('aria-hidden','true');time.dateTime=job.startedAt||job.createdAt;
     header.append(avatar,node('strong','',names[job.provider]),node('span','message-model',(model?.name||job.model)+' · '+(effortLabels[job.effort]||job.effort)),node('span','opinion-role',batch.kind==='alternative'?uiText('Outra resposta'):uiText('Parecer')),time);card.append(header);
+    if(job.modelReroute)card.append(node('p','message-model',rerouteLabel(job.modelReroute)));
     const status=node('p','opinion-state',job.approvals?.length?uiText('Aguarda a tua decisão'):statuses[job.status]||job.status);if(active(job))status.setAttribute('role','status');card.append(status);
     if(job.healthCheck&&active(job)){
      const label={'awaiting-approval':uiText('À espera de autorização'),starting:uiText('Ainda a preparar o cliente'),'recent-activity':uiText('Atividade recente do cliente'),'no-recent-activity':uiText('Sem atividade recente reportada pelo cliente')}[job.healthCheck.state];
