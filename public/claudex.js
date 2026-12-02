@@ -44,7 +44,7 @@ export class ClaudeXUI{
   const main=this.main=node('section','cx-main'),heading=node('div','cx-heading');this.heading=node('h1','','Hydra');heading.append(this.heading);this.badge=node('span','cx-badge');this.badge.setAttribute('role','status');heading.append(this.badge);
   this.error=node('p','notice');this.error.setAttribute('role','alert');
   this.intro=node('p','cx-intro',uiText('Dois ou três modelos discutem o plano. Quando pedes alterações, os implementadores autorizados executam por etapas; todos reveem e testam. Perguntas e pedidos de planeamento ficam em leitura. Escolhe os participantes no painel Modo e escreve um único pedido.'));this.intro.hidden=true;
-  this.settings=node('details','cx-settings');this.settings.open=!this.selected;this.settings.append(node('summary','',uiText('Participantes · contexto e proteções')));this.fields=node('div','cx-fields');this.settings.append(this.fields);
+  this.settings=node('details','cx-settings');this.settings.open=!this.selected;this.settings.append(node('summary','',uiText('Equipa e local de trabalho')));this.fields=node('div','cx-fields');this.settings.append(this.fields);
   this.field('project',uiText('Projeto'));this.field('cwd',uiText('Pasta do projeto'),'input');
   for(const [index,role] of [...legacyRoles,''].entries()){const input=this.field('participant'+index,uiText('Participante ')+['A','B',uiText('C (opcional)')][index]);this.options(input,[...(index===2?[{value:'',label:uiText('Sem terceiro participante')}]:[]),...providers.map(value=>({value,label:names[value]}))],role);input.addEventListener('change',()=>this.changePair(index));}
   for(const role of providers){this.field(role+'Model',names[role]+uiText(' · modelo'));this.field(role+'Effort',uiText('Raciocínio · ')+names[role]);this.controls[role+'Model'].addEventListener('change',()=>this.models(role));}
@@ -55,21 +55,32 @@ export class ClaudeXUI{
   this.field('externalServers',uiText('Servidores MCP externos'));this.controls.externalServers.multiple=true;this.controls.externalServers.size=4;
   this.field('externalScope',uiText('Quem usa ferramentas externas'));this.options(this.controls.externalScope,[{value:'principal',label:uiText('Só o principal')},{value:'all',label:uiText('Todos os participantes')}],'principal');
   this.field('externalRisk',uiText('Autorização de ações externas'));this.options(this.controls.externalRisk,[{value:'false',label:uiText('Risco ainda não aceite')},{value:'true',label:uiText('Aceito ações autónomas fora do isolamento, sem aprovação por chamada')}],'false');
-  this.externalHint=node('p','cx-hint',uiText('Os servidores escolhidos executam com as permissões do utilizador, fora do isolamento. Uma ação já iniciada pode continuar após uma pausa. Só os ficheiros exportados para a pasta de trabalho são revistos nos testes. Esta autorização não passa para tarefas novas.'));this.settings.append(this.externalHint);
+  this.externalHint=node('p','cx-hint',uiText('Os servidores escolhidos executam com as permissões do utilizador, fora do isolamento. Uma ação já iniciada pode continuar após uma pausa. Só os ficheiros exportados para a pasta de trabalho são revistos nos testes. Esta autorização não passa para tarefas novas.'));this.externalHint.id='cx-external-hint';this.controls.externalRisk.setAttribute('aria-describedby',this.externalHint.id);
   this.controls.writers.addEventListener('change',()=>{this.writerCustom=true;this.render();});this.controls.author.addEventListener('change',()=>{if(!this.writerCustom)this.setWriters([this.controls.author.value]);this.render();});
   this.controls.externalEnabled.addEventListener('change',()=>{this.controls.externalRisk.value='false';this.render();if(this.controls.externalEnabled.value==='true')this.loadExternalServers();});
-  for(const key of ['externalServers','externalScope'])this.controls[key].addEventListener('change',()=>{this.controls.externalRisk.value='false';this.changed();});
+  for(const key of ['externalServers','externalScope'])this.controls[key].addEventListener('change',()=>{this.controls.externalRisk.value='false';this.updateAdvancedOverview();this.changed();});
   this.field('consensus',uiText('Decisão'));this.options(this.controls.consensus,[{value:'true',label:uiText('Maioria · 2/2 ou 2/3')}],'true');
   this.field('requestMode',uiText('Tipo de pedido'));this.options(this.controls.requestMode,[{value:'auto',label:uiText('Seguir o pedido · implementar só se pedido')},{value:'read-only',label:uiText('Só análise e planeamento')}],'auto');
   this.field('workspace',uiText('Local de trabalho'));this.options(this.controls.workspace,[{value:'direct',label:uiText('Projeto')},{value:'copy',label:uiText('Cópia privada')}],'direct');
   this.workspaceHint=node('p','cx-hint');this.workspaceHint.id='cx-workspace-hint';this.controls.workspace.setAttribute('aria-describedby',this.workspaceHint.id);
   for(const key of ['workspace','requestMode'])this.controls[key].addEventListener('change',()=>this.render());
   for(const [key,label,value] of [['guardTurns',uiText('Proteção · turnos por participante'),30],['guardMinutes',uiText('Proteção · minutos ativos'),60]]){const input=this.field(key,label,'input');input.type='number';input.min='0';input.step='1';input.required=true;input.value=value;input.setAttribute('aria-describedby','cx-guards-hint');}
-  this.controls.cwd.addEventListener('change',()=>{this.controls.externalRisk.value='false';if(this.controls.externalEnabled.value==='true')this.loadExternalServers();});
+  this.controls.cwd.addEventListener('change',()=>{this.controls.externalRisk.value='false';if(this.controls.externalEnabled.value==='true')this.loadExternalServers();this.updateAdvancedOverview();});
   this.controls.project.addEventListener('change',()=>{const p=this.getState().projectCatalog?.projects.find(p=>p.id===this.controls.project.value);this.controls.cwd.value=p?.root||'';this.controls.externalRisk.value='false';if(this.controls.externalEnabled.value==='true')this.loadExternalServers();this.render();});
   this.settings.append(node('p','cx-hint',uiText('Plano e distribuição → implementação por etapas → revisão e testes por todos → conclusão. Com três modelos, dois votos bastam; testes falhados impedem concluir. Testes dos revisores correm em cópias isoladas, sem rede.')));
   this.settings.append(this.workspaceHint);
-  this.guardHint=node('p','cx-hint',uiText('As proteções pausam a tarefa e preservam o progresso. 0 desativa a proteção respetiva. Cada retoma abre uma nova contagem de turnos e minutos. Podes ajustá-las antes de iniciar ou durante uma pausa.'));this.guardHint.id='cx-guards-hint';this.settings.append(this.guardHint);
+  this.guardHint=node('p','cx-hint',uiText('As proteções pausam a tarefa e preservam o progresso. 0 desativa a proteção respetiva. Cada retoma abre uma nova contagem de turnos e minutos. Podes ajustá-las antes de iniciar ou durante uma pausa.'));this.guardHint.id='cx-guards-hint';
+  this.advanced=node('details','cx-advanced');
+  const advancedSummary=node('summary','',uiText('Opções avançadas'));
+  this.advancedOverview=node('span','cx-hint cx-advanced-overview');
+  advancedSummary.append(this.advancedOverview);
+  const advancedFields=node('div','cx-fields');
+  for(const key of ['writers','implementationPreferences','externalEnabled','externalServers','externalScope','externalRisk','guardTurns','guardMinutes']){
+   advancedFields.append(this.controls[key].parentElement);
+  }
+  this.advanced.append(advancedSummary,advancedFields,this.externalHint,this.guardHint);
+  this.advanced.addEventListener('input',()=>this.updateAdvancedOverview());
+  this.settings.append(this.advanced);
   this.pauseNotice=node('p','notice');this.pauseNotice.setAttribute('role','status');this.pauseNotice.hidden=true;
   this.participants=node('div','cx-participants');this.participants.setAttribute('aria-label',uiText('Estado dos participantes'));
   this.workspaceInfo=node('div');this.workspaceInfo.hidden=true;
@@ -85,7 +96,7 @@ export class ClaudeXUI{
  }
  saveDraft(){localStorage.setItem('hydraq.claudex.draft.'+(this.selected||'new'),this.prompt.value);}
  restoreDraft(){this.prompt.value=localStorage.getItem('hydraq.claudex.draft.'+(this.selected||'new'))||'';}
- choose(id,{show=true}={}){this.saveDraft();this.selected=id;this.detail=null;this.workspaceInfo.hidden=true;this.workspaceInfo.replaceChildren();this.signature='';this.guardSignature='';this.detailStatus=null;this.pending=null;this.resultTask=null;this.exchanges.open=true;if(id)localStorage.setItem('hydraq.claudex',id);else{localStorage.removeItem('hydraq.claudex');this.controls.project.value='';this.controls.cwd.value='';this.controls.guardTurns.value=30;this.controls.guardMinutes.value=60;this.controls.participant2.value='';this.controls.requestMode.value='auto';this.controls.workspace.value='direct';this.writerCustom=false;this.setWriters([this.controls.author.value]);this.controls.implementationPreferences.value='';this.controls.externalEnabled.value='false';this.controls.externalRisk.value='false';for(const o of this.controls.externalServers.options)o.selected=false;for(const [index,role] of legacyRoles.entries())this.controls['participant'+index].value=role;for(const role of providers)this.controls[role+'Model'].value='';}this.restoreDraft();this.settings.open=!id;if(show)this.area.show('claudex');if(id)this.refresh();}
+ choose(id,{show=true}={}){this.saveDraft();this.selected=id;this.detail=null;this.workspaceInfo.hidden=true;this.workspaceInfo.replaceChildren();this.signature='';this.guardSignature='';this.detailStatus=null;this.pending=null;this.resultTask=null;this.exchanges.open=true;this.advanced.open=false;if(id)localStorage.setItem('hydraq.claudex',id);else{localStorage.removeItem('hydraq.claudex');this.controls.project.value='';this.controls.cwd.value='';this.controls.guardTurns.value=30;this.controls.guardMinutes.value=60;this.controls.participant2.value='';this.controls.requestMode.value='auto';this.controls.workspace.value='direct';this.writerCustom=false;this.setWriters([this.controls.author.value]);this.controls.implementationPreferences.value='';this.controls.externalEnabled.value='false';this.controls.externalRisk.value='false';for(const o of this.controls.externalServers.options)o.selected=false;for(const [index,role] of legacyRoles.entries())this.controls['participant'+index].value=role;for(const role of providers)this.controls[role+'Model'].value='';}this.restoreDraft();this.settings.open=!id;if(show)this.area.show('claudex');if(id)return this.refresh();}
  /** Shows the task inside another panel (Conversations) while the Hydra tab is not open; null releases it. */
  inline(host){if(this.inlineHost===host)return;this.inlineHost=host;if(host&&this.area.view!=='claudex'){this.render();if(this.selected&&!this.detail)this.refresh();}}
  /** The pair of a new task; an existing task keeps its own. */
@@ -102,6 +113,8 @@ export class ClaudeXUI{
  preset(members){this.wanted=members||null;if(!members)return;for(const role of Object.keys(members))if(this.controls[role+'Model']){this.controls[role+'Model'].value='';this.controls[role+'Effort'].value='';}this.render();}
  models(role){const models=this.getState()?.providers?.[role]?.models||[],wanted=this.wanted?.[role];const preferred=this.detail?.members?.[role]?.model||this.controls[role+'Model'].value||wanted?.model||(role==='antigravity'?models.find(m=>/argon/i.test(m.name||m.id))?.id:role==='codex'?models.find(m=>m.id==='gpt-6.1-sol')?.id:models.find(m=>/opus.*5[.\-]5/i.test(m.name||m.id))?.id),selected=models.some(m=>m.id===preferred)?preferred:models[0]?.id;this.options(this.controls[role+'Model'],models.map(m=>({value:m.id,label:m.name||m.id})),selected);const model=models.find(m=>m.id===this.controls[role+'Model'].value);this.options(this.controls[role+'Effort'],(model?.efforts||[]).map(value=>({value,label:value})),this.detail?.members?.[role]?.effort||this.controls[role+'Effort'].value||(wanted?.model===model?.id?wanted.effort:undefined)||model?.defaultEffort);}
  render(){
+  if(!this.selected&&this.form.nextSibling!==this.settings)this.main.insertBefore(this.form,this.settings);else if(this.selected&&this.main.lastElementChild!==this.form)this.main.append(this.form);
+
   const state=this.getState();if(!state)return;const visible=this.area.view==='claudex',inline=!visible&&Boolean(this.inlineHost);this.root.classList.toggle('hidden',!visible);document.getElementById('tab-claudex').setAttribute('aria-selected',String(visible));
   const available=Boolean(state.claudex);document.getElementById('tab-claudex').hidden=!available;if(!visible&&!inline)return;
   const host=visible?this.root:this.inlineHost;if(this.main.parentElement!==host)host.append(this.main);this.main.classList.toggle('cx-inline',inline);
@@ -111,6 +124,9 @@ export class ClaudeXUI{
   if(summary&&this.detail?.id===summary.id&&this.detail.updatedAt!==summary.updatedAt)this.refresh();
   const status=this.detail?.status||summary?.status,pausing=['pausing','stopping'].includes(status)||Boolean(this.detail?.pause?.draining),interruptionPending=Boolean(this.detail?.pause?.interruptionPending),running=active.has(status)||pausing||interruptionPending,released=Boolean(this.detail?.released||summary?.released),retired=Boolean(this.detail?.retired||summary?.retired),canResume=resumable.has(status)&&!pausing&&!released&&!retired;
   const listSig=JSON.stringify([state.claudex?.records,this.selected]);if(this.listSig!==listSig){this.listSig=listSig;this.list.replaceChildren();for(const r of [...(state.claudex?.records||[])].reverse()){const b=this.button(pairName(r.roles||legacyRoles)+' · '+r.title,()=>this.choose(r.id));b.setAttribute('aria-current',String(r.id===this.selected));b.append(node('small','',r.retired?uiText('Arquivada'):labels[r.status]||r.status));this.list.append(b);}}
+  // New requests start with the prompt; active tasks keep their decisions and transcript above it.
+  const formAnchor=!this.selected&&!inline?this.settings:null;
+  if(this.form.nextElementSibling!==formAnchor)this.main.insertBefore(this.form,formAnchor);
   const projects=(state.projectCatalog?.projects||[]).filter(p=>!p.archived);this.options(this.controls.project,[{value:'',label:uiText('Sem projeto')},...projects.map(p=>({value:p.id,label:p.name}))],this.detail?.projectId??this.controls.project.value);
   const roles=this.roles();this.heading.textContent=pairName(roles);if(visible)document.getElementById('project-name').textContent=pairName(roles);for(const role of providers){this.models(role);this.controls[role+'Model'].parentElement.classList.toggle('hidden',!roles.includes(role));this.controls[role+'Effort'].parentElement.classList.toggle('hidden',!roles.includes(role));}this.options(this.controls.author,roles.map(value=>({value,label:names[value]})),this.detail?.author||this.controls.author.value);for(const [index,role] of roles.entries())this.controls['participant'+index].value=role;
   for(const [key,input] of Object.entries(this.controls))input.disabled=this.sending||Boolean(this.selected&&!(status==='paused'&&!pausing&&key.startsWith('guard')));if(this.controls.project.value)this.controls.cwd.disabled=true;
@@ -124,6 +140,7 @@ export class ClaudeXUI{
   this.externalHint.hidden=this.controls.externalEnabled.value!=='true';this.externalHint.textContent=this.externalError||uiText('Os servidores escolhidos executam com as permissões do utilizador, fora do isolamento. Sem aprovação por chamada; ações já iniciadas podem continuar após uma pausa. Só os ficheiros exportados para a pasta de trabalho são revistos nos testes. A autorização não passa para tarefas novas.');
   this.controls.externalEnabled.disabled||=reading||!state.claudex?.externalMcp;
   for(const key of ['externalServers','externalScope','externalRisk']){this.controls[key].parentElement.hidden=this.controls.externalEnabled.value!=='true';this.controls[key].disabled||=reading||this.loadingExternal;}
+  this.updateAdvancedOverview();
   const committing=this.detail?.workspace?.action==='apply'||Boolean(this.detail?.workspace?.applying)&&active.has(status)&&!pausing;
   const disabledClients = roles.filter(role => state.providers?.[role]?.enabled === false || state.providers?.[role]?.disabling);
   const connected=roles.every(role=>state.providers?.[role]?.connection==='connected');
@@ -152,13 +169,36 @@ export class ClaudeXUI{
   }
   this.changed();
  }
+ updateAdvancedOverview(){
+  const {requestMode,externalEnabled,externalServers,externalScope,externalRisk,guardTurns,guardMinutes}=this.controls;
+  const reading=requestMode.value==='read-only';
+  const currentMcp=this.detail?.externalMcp;
+  const configured=!this.selected&&externalEnabled.value==='true'&&!reading;
+  const missingServers=configured&&!externalServers.selectedOptions.length;
+  const missingRisk=configured&&externalRisk.value!=='true';
+  const pending=missingServers||missingRisk;
+  const mcp=currentMcp?.enabled
+   ? uiText`MCP: ${currentMcp.servers.map(s=>s.name).join(', ')} · ${currentMcp.roles.map(r=>names[r]).join(', ')}`
+   : missingServers ? uiText('MCP: falta escolher servidores')
+   : missingRisk ? uiText('MCP: falta autorização')
+   : configured ? uiText`MCP: ${[...externalServers.selectedOptions].map(o=>o.textContent).join(', ')} · ${externalScope.selectedOptions[0]?.textContent||''}`
+   : uiText('MCP desligado');
+  const guardValue=(input,label)=>input.value===''?uiText('por confirmar'):input.value==='0'?uiText('desativada'):label(Number(input.value).toLocaleString(uiLocale()));
+  const turns=guardValue(guardTurns,value=>uiText`${value} turnos por participante`);
+  const minutes=guardValue(guardMinutes,value=>uiText`${value} min ativos`);
+  const guards=uiText`Proteções: ${turns} · ${minutes}`;
+  const writers=reading?uiText('Só leitura'):uiText`Implementadores: ${this.writers().map(r=>names[r]).join(', ')||uiText('nenhum')}`;
+  this.advancedOverview.textContent=[writers,guards,mcp].join(' · ');
+  this.advancedOverview.dataset.pending=String(pending);
+  if(pending)this.advanced.open=true;
+ }
  async refresh(){if(this.loading||!this.selected)return;this.loading=true;const id=this.selected;try{const d=await this.api('/api/claudex/'+id);if(id!==this.selected)return;this.detail=d;this.renderDetail();this.render();}catch(e){this.error.textContent=e.message;this.error.hidden=false;}finally{this.loading=false;}}
  renderDetail(){
   const d=this.detail;if(!d)return;const roles=this.roles();
   this.controls.cwd.value=d.cwd;this.controls.author.value=d.author;this.controls.consensus.value=String(d.consensus);this.controls.requestMode.value=d.workflow?.mode||'read-only';
   this.controls.externalEnabled.value='false';this.controls.externalRisk.value='false';this.controls.implementationPreferences.value=d.implementationPreferences||'';
   this.controls.workspace.value=d.workspaceMode||(d.workspace?'copy':'direct');
-  const guardSignature=JSON.stringify([d.id,d.guards]);if(this.guardSignature!==guardSignature){this.guardSignature=guardSignature;this.controls.guardTurns.value=d.guards?.turns??30;this.controls.guardMinutes.value=d.guards?.minutes??60;}if(d.status==='paused'&&this.detailStatus!=='paused')this.settings.open=true;this.detailStatus=d.status;
+  const guardSignature=JSON.stringify([d.id,d.guards]);if(this.guardSignature!==guardSignature){this.guardSignature=guardSignature;this.controls.guardTurns.value=d.guards?.turns??30;this.controls.guardMinutes.value=d.guards?.minutes??60;}if(d.status==='paused'&&this.detailStatus!=='paused'){this.settings.open=true;this.advanced.open=true;}this.detailStatus=d.status;
   const sig=JSON.stringify(d);if(sig===this.signature)return;this.signature=sig;
   this.workspaceInfo.hidden=false;this.workspaceInfo.replaceChildren(...this.taskCards(d));
   // Updates rebuild the view; what the person opened stays open.

@@ -1,3 +1,4 @@
+import { workEnglish } from './i18n-work-en.js';
 import { coreEnglish } from './i18n-core-en.js';
 import { mainEnglish } from './i18n-main-en.js';
 import { settingsEnglish } from './i18n-settings-en.js';
@@ -615,3 +616,5 @@ Português|Português
 Inglês|English
 `.trim().split('\n').map(line => line.split('|')));
 Object.assign(english, coreEnglish, mainEnglish, settingsEnglish, teamEnglish);
+
+Object.assign(english, workEnglish);

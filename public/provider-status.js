@@ -1,13 +1,13 @@
 import { locale as uiLocale } from './i18n.js';
 import { t as uiText } from './i18n.js';
-import { selectedQuotas, quotaWindowOrder } from './quota-windows.js';
+import { selectedQuotas, quotaWindowOrder, quotaWindowLabel } from './quota-windows.js';
 export { selectedQuotas } from './quota-windows.js';
 
 const names = { codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity', cursor: 'Cursor', opencode: 'OpenCode' };
 const tracked = ['codex', 'claude', 'antigravity'];
 const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
 const numeric = n => typeof n === 'number' && Number.isFinite(n);
-const pct = n => numeric(n) ? `${Math.round(n * 10) / 10}%` : '—';
+const pct = n => numeric(n) ? `${n.toLocaleString(uiLocale(), { maximumFractionDigits: 1 })}%` : '—';
 const time = value => { const date = new Date(value); return value && Number.isFinite(date.getTime()) ? date.toLocaleString(uiLocale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : uiText('por confirmar'); };
 export function resetLabel(value, now = Date.now()) {
   const delta = Date.parse(value) - now;
@@ -50,9 +50,9 @@ export class ProviderStatus {
   }
   refreshButton(id, provider, compact = false) {
     const working = this.busy.has(id) || provider.catalog?.refreshing;
-    const button = el('button', compact ? 'quota-refresh' : 'text-button', working ? '↻' : compact ? '↻' : '↻ Atualizar'); button.type = 'button';
+    const button = el('button', compact ? 'quota-refresh' : 'text-button', working ? '↻' : compact ? '↻' : uiText('↻ Atualizar')); button.type = 'button';
     button.dataset.quotaRefresh = compact ? `${id}-selected` : id; button.dataset.loading = String(Boolean(working));
-    button.setAttribute('aria-label', uiText`Atualizar modelos e quotas do ${names[id]}`); button.title = working ? 'A atualizar…' : 'Atualizar agora';
+    button.setAttribute('aria-label', uiText`Atualizar modelos e quotas do ${names[id]}`); button.title = working ? uiText('A atualizar…') : uiText('Atualizar agora');
     button.disabled = working || provider.connection !== 'connected'; button.addEventListener('click', () => this.refresh(id)); return button;
   }
   selectedCard(selection, provider, model, match, now) {
@@ -72,10 +72,10 @@ export class ProviderStatus {
       grid.append(metric);
     }
     if (match.windows.length) card.append(grid);
-    else card.append(el('p', 'quota-empty', match.unmapped ? 'Consulta os grupos em «Todos os clientes e modelos».' : !tracked.includes(id) ? uiText('Sem quotas comunicadas por este cliente.') : quotas?.refreshing ? 'A consultar os limites…' : 'Limites por confirmar. Atualiza para consultar.'));
+    else card.append(el('p', 'quota-empty', match.unmapped ? uiText('Consulta os grupos em «Todos os clientes e modelos».') : !tracked.includes(id) ? uiText('Sem quotas comunicadas por este cliente.') : quotas?.refreshing ? uiText('A consultar os limites…') : uiText('Limites por confirmar. Atualiza para consultar.')));
     const footer = el('div', 'quota-selected-footer');
     const stale = quotas?.stale || quotas?.error || provider.connection !== 'connected';
-    footer.append(el('span', stale ? 'quota-freshness is-stale' : 'quota-freshness', provider.connection !== 'connected' ? 'Cliente desligado' : quotas?.error ? 'Consulta falhou · dados anteriores' : stale ? 'Dados por atualizar' : age(quotas?.checkedAt, now)));
+    footer.append(el('span', stale ? 'quota-freshness is-stale' : 'quota-freshness', provider.connection !== 'connected' ? uiText('Cliente desligado') : quotas?.error ? uiText('Consulta falhou · dados anteriores') : stale ? uiText('Dados por atualizar') : age(quotas?.checkedAt, now)));
     if (quotas?.checkedAt) footer.title = uiText`Última consulta: ${time(quotas.checkedAt)} · atualização automática a cada 2 minutos`;
     card.append(footer); return card;
   }
@@ -84,15 +84,16 @@ export class ProviderStatus {
     const remaining = quota.remainingPercent, blocked = quota.status === 'rejected' || remaining === 0;
     row.dataset.level = blocked ? 'empty' : numeric(remaining) && remaining <= 15 ? 'low' : 'normal';
     row.dataset.stale = String(Boolean(stale || quota.stale));
-    const heading = el('div', 'quota-window-title'); heading.append(el('span', '', quota.windowDurationMins === 300 ? '5 horas' : quota.label));
-    const value = el('div', 'quota-value'); value.append(el('strong', '', pct(remaining)), el('span', '', numeric(remaining) ? ' livre' : uiText(' não comunicado')));
+    const label = quotaWindowLabel(quota);
+    const heading = el('div', 'quota-window-title'); heading.append(el('span', '', label));
+    const value = el('div', 'quota-value'); value.append(el('strong', '', pct(remaining)), el('span', '', ' ' + uiText(numeric(remaining) ? 'livre' : 'não comunicado')));
     if (compact) row.append(heading, value); else { heading.append(value); row.append(heading); }
     if (numeric(remaining)) {
       const bar = el('progress'); bar.max = 100; bar.value = remaining;
-      bar.setAttribute('aria-label', `${names[id]} · ${quota.group} · ${quota.label}: ${pct(remaining)} livre`); row.append(bar);
+      bar.setAttribute('aria-label', uiText`${names[id]} · ${quota.group} · ${label}: ${pct(remaining)} livre`); row.append(bar);
     }
-    if (blocked || row.dataset.level === 'low') row.append(el('span', 'quota-warning', blocked ? uiText('Limite atingido') : 'Pouca quota'));
-    if (row.dataset.stale === 'true') row.append(el('small', 'quota-old', 'Valor anterior'));
+    if (blocked || row.dataset.level === 'low') row.append(el('span', 'quota-warning', blocked ? uiText('Limite atingido') : uiText('Pouca quota')));
+    if (row.dataset.stale === 'true') row.append(el('small', 'quota-old', uiText('Valor anterior')));
     const reset = el('small', 'quota-reset', resetLabel(quota.resetsAt, now)); reset.title = quota.resetsAt ? uiText`Reposição prevista: ${time(quota.resetsAt)}` : uiText('O cliente não indicou a hora de reposição'); row.append(reset);
     if (quota.resetsAt) { const absolute = el('time', 'quota-reset-date', time(quota.resetsAt)); absolute.dateTime = quota.resetsAt; row.append(absolute); }
     return row;
@@ -108,13 +109,13 @@ export class ProviderStatus {
     for (const model of provider.models || []) {
       const detail = el('details', 'provider-model-detail'), key = `${id}:${model.id}`; detail.open = this.openModels.has(key);
       detail.addEventListener('toggle', () => detail.open ? this.openModels.add(key) : this.openModels.delete(key));
-      detail.append(el('summary', '', (model.name || model.id) + (model.isDefault ? ' · predefinido' : '')), el('p', '', model.description || model.id), el('p', '', `Raciocínio: ${(model.efforts || []).join(' · ') || uiText('não comunicado')}${model.defaultEffort ? ` · predefinido: ${model.defaultEffort}` : ''}`));
+      detail.append(el('summary', '', (model.name || model.id) + (model.isDefault ? ' · ' + uiText('predefinido') : '')), el('p', '', model.description || model.id), el('p', '', uiText`Raciocínio: ${(model.efforts || []).join(' · ') || uiText('não comunicado')}` + (model.defaultEffort ? ' · ' + uiText`predefinido: ${model.defaultEffort}` : '')));
       const modalities = model.inputModalities || model.metadata?.inputModalities;
-      if (modalities?.length) detail.append(el('p', '', 'Entrada: ' + modalities.map(m => ({ text: 'texto', image: 'imagens' }[m] || m)).join(' · ')));
-      if (model.contextWindow) detail.append(el('p', '', `Contexto: ${Number(model.contextWindow).toLocaleString(uiLocale())} tokens`)); modelInfo.append(detail);
+      if (modalities?.length) detail.append(el('p', '', uiText`Entrada: ${modalities.map(m => ({ text: uiText('texto'), image: uiText('imagens') }[m] || m)).join(' · ')}`));
+      if (model.contextWindow) detail.append(el('p', '', uiText`Contexto: ${Number(model.contextWindow).toLocaleString(uiLocale())} tokens`)); modelInfo.append(detail);
     }
     card.append(modelInfo);
-    if (provider.connection !== 'connected') card.append(el('p', 'provider-status-note', 'Cliente desligado. Os valores anteriores podem estar desatualizados.'));
+    if (provider.connection !== 'connected') card.append(el('p', 'provider-status-note', uiText('Cliente desligado. Os valores anteriores podem estar desatualizados.')));
     if (quotas?.error) card.append(el('p', 'provider-status-note', quotas.error));
     if (!quotas?.windows?.length) card.append(el('p', 'provider-status-note', uiText('Quotas não disponíveis nesta consulta.')));
     let group;
@@ -122,7 +123,7 @@ export class ProviderStatus {
       if (quota.group !== group) { group = quota.group; card.append(el('h5', '', group)); }
       card.append(this.window(quota, id, now, false, Boolean(quotas.stale || quotas.error || provider.connection !== 'connected')));
     }
-    if (quotas?.checkedAt) card.append(el('p', 'provider-status-note', `Quotas: ${time(quotas.checkedAt)}${quotas.stale ? ' · valores anteriores' : ''}`)); return card;
+    if (quotas?.checkedAt) card.append(el('p', 'provider-status-note', uiText`Quotas: ${time(quotas.checkedAt)}` + (quotas.stale ? ' · ' + uiText('valores anteriores') : ''))); return card;
   }
   async refresh(id) {
     if (this.busy.has(id)) return;

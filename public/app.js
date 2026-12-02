@@ -10,6 +10,9 @@ import { elicitationForm } from './elicitation.js';
 import { ImageAttachments } from './attachments.js';
 import { ComposerDrafts, PersistentDraftMap, draftKey } from './drafts.js';
 import { ProjectUI, conversationGroups, chooseFolder } from './projects.js';
+import { WorkProfiles } from './request-options.js';
+import { WorkHubUI } from './work-hub.js';
+import { mountBackups } from './backups.js';
 import { ProjectMemoryUI } from './project-memory.js';
 import { CollaborationUI } from './collaboration.js';
 import { ModelPicker } from './model-picker.js';
@@ -94,7 +97,7 @@ function diffContent(target, text) {
 let state;
 let token;
 // Assigned once the composer helpers exist; read through optional chaining before that.
-let dualUI, claudexUI, dictationUI, companionUI;
+let dualUI, claudexUI, dictationUI, companionUI, workProfiles, workHub;
 let selected = localStorage.getItem('hydraq.conversation') || null;
 let selectedProject = localStorage.getItem('hydraq.project') || null;
 let projectOverview = !selected && localStorage.getItem('hydraq.projectView') === 'true';
@@ -111,6 +114,8 @@ let recoveryTimer;
 let recoveryDelay = 1000;
 let toastTimer;
 let messageSignature = '';
+let messageStructure = '';
+let messageTexts = new Map();
 let activitySignature = '';
 let diffSignature;
 let approvalsSignature = '';
@@ -400,10 +405,17 @@ function shortPath(value) {
 }
 
 function current() { return state?.conversations.find(conversation => conversation.id === selected); }
+const composerBaselines = new Map();
+function composerSnapshot() { return JSON.stringify([$('#prompt').value,composerIntent,$('#cwd').value,selectedProvider]); }
+function rememberComposer() { composerBaselines.set(composerKey(),composerSnapshot()); }
 function saveComposerDraft() {
-  composerDrafts.save(composerKey(),$('#prompt').value,composerIntent,$('#cwd').value);
-  if(!current())draftProviders.set(composerKey(),selectedProvider);
-  if(settingsOwner===settingsKey())saveSettingsDraft();
+  const snapshot = composerSnapshot();
+  if (composerBaselines.get(composerKey()) !== snapshot) {
+    composerDrafts.save(composerKey(),$('#prompt').value,composerIntent,$('#cwd').value);
+    if(!current())draftProviders.set(composerKey(),selectedProvider);
+    composerBaselines.set(composerKey(),snapshot);
+  }
+  // Settings already persist on their own change events; don't replay stale tabs on pagehide.
 }
 function choose(id, projectId=selectedProject, overview=false, internal=false) {
   if(sending&&!internal){toast(uiText('Aguarda a confirmação do envio antes de mudar de conversa.'));return;}
@@ -416,6 +428,7 @@ function choose(id, projectId=selectedProject, overview=false, internal=false) {
   else selectedProvider=draftProviders.get(composerKey()) || project()?.defaults?.provider || selectedProvider;
   const draft=composerDrafts.get(composerKey());$('#prompt').value=draft.text;composerIntent=draft.intent;
   $('#cwd').value=conversationFolder(current())||project()?.root||draft.cwd||'';
+  rememberComposer();
   if(id)localStorage.setItem('hydraq.conversation',id);else localStorage.removeItem('hydraq.conversation');
   if(selectedProject)localStorage.setItem('hydraq.project',selectedProject);else localStorage.removeItem('hydraq.project');
   localStorage.setItem('hydraq.projectView',String(overview));
@@ -437,7 +450,7 @@ $('#git-checkpoint-trigger').addEventListener('click', () => {
     renderSend();
   } });
 });
-const projectUI=new ProjectUI({getState:()=>state,api,refresh:async()=>{accept(await api('/api/state'));render();},choose:id=>choose(id),openProject:id=>choose(null,id,true),newChat:id=>choose(null,id,false),toast,memory:id=>projectMemory.open(id),git:gitPanel ? p=>gitPanel.open(p) : null});
+const projectUI=new ProjectUI({getState:()=>state,api,refresh:async()=>{accept(await api('/api/state'));render();},choose:(id,match)=>{choose(id);if(match)focusWorkRoute(match);},openProject:id=>choose(null,id,true),newChat:id=>choose(null,id,false),toast,memory:id=>projectMemory.open(id),git:gitPanel ? p=>gitPanel.open(p) : null});
 const projectMemory=new ProjectMemoryUI({api,getState:()=>state,getCurrent:current,getProject:project,getKey:composerKey,getProvider:providerId,toast,renderImages:(target,images)=>imageAttachments.renderMessage(target,images),changed:()=>render()});
 const providerStatus = providerStatusModule && $('#provider-status') ? new providerStatusModule.ProviderStatus({root:$('#provider-status'),api,getState:()=>state,getProvider:providerId,getSelections:quotaSelections,accept,render,toast}) : null;
 if ($('#provider-status')) $('#provider-status').hidden = !providerStatus;
@@ -607,7 +620,7 @@ function renderSettings(conversation) {
   if (sourceOff) $('#handoff-mode').value = 'quick';
   $('#handoff-mode').disabled = locked || Boolean(sourceOff);
   if (conversation) {
-    const source = providerName(conversation.provider), target = switching(conversation) ? providerName() : 'outro cliente';
+    const source = providerName(conversation.provider), target = switching(conversation) ? providerName() : uiText('outro cliente');
     $('#handoff-hint').textContent = ($('#handoff-mode').value === 'quick'
       ? uiText`Rápida, sem pedido extra: o ${target} recebe os teus pedidos, as respostas, os planos, os ficheiros e comandos observados e o estado git.`
       : uiText`Completa: o ${source} faz primeiro um pedido extra para resumir decisões e pendentes. O HYDRAQ verifica os ficheiros antes e depois; se detetar mudanças, bloqueia a passagem. O ${target} recebe o resumo e os factos observados.`)
@@ -620,9 +633,12 @@ function renderSettings(conversation) {
 
 function renderSwitchNote(conversation) {
   const note = $('#switch-note');
-  const model = providerState().models?.find(entry => entry.id === $('#model').value);
+  const selectedId = $('#model').value;
+  const model = providerState().models?.find(entry => entry.id === selectedId);
   let text = '';
-  if (switching(conversation)) {
+  if (selectedId && !model && providerState().connection === 'connected') {
+    text = uiText`O modelo guardado (${selectedId}) já não está disponível no catálogo atual. Escolhe outro modelo para continuar; o histórico mantém-se.`;
+  } else if (switching(conversation)) {
     text = uiText`Vais continuar no ${providerName()}. ${$('#handoff-mode').value === 'quick' ? uiText('Passagem rápida: sem pedido adicional') : uiText`Passagem completa: o ${providerName(conversation.provider)} faz primeiro um pedido extra de resumo`}.`;
   } else if (conversation && model && targetMember(conversation)?.model && model.id !== targetMember(conversation).model) {
     text = uiText('Vais mudar de modelo nesta sessão: a cache do modelo anterior pode não ser reutilizada.');
@@ -918,6 +934,7 @@ function wireSuggestions() {
 // The progress card follows the request of its turn, also one HYDRAQ made itself and shows as a note.
 function markTurn(node, message, owner) {
   node.dataset.ownerId = owner.id;
+  if(message.id)node.dataset.messageId=message.id;
   node.dataset.turnId = message.turnId || owner.turns?.find(turn => turn.requestId === message.requestId)?.id || '';
   if (message.role === 'user' && !message.kind) node.dataset.request = 'true';
 }
@@ -960,7 +977,7 @@ function copyButton(text, tip, failure) {
   button.type = 'button';
   button.dataset.tip = tip;
   button.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(text); button.textContent = uiText('Copiado ✓'); setTimeout(() => { button.textContent = uiText('Copiar'); }, 1800); }
+    try { await navigator.clipboard.writeText(typeof text==='function'?text():text); button.textContent = uiText('Copiado ✓'); setTimeout(() => { button.textContent = uiText('Copiar'); }, 1800); }
     catch { toast(failure); }
   });
   return button;
@@ -985,6 +1002,28 @@ function renderMessages(conversation) {
   const opinionState=opinionUI.viewState();
   const signature = JSON.stringify([conversation?.id,hydraOn(),hydra.signature,dualUI?.signature(conversation),opinionUI.archiveRevision,state.opinions?.archivedGroups,opinionState?.batches.map(b=>[b.id,b.conversationId,b.sourceKey]),opinionState?.automatic?.cycles.map(c=>[c.id,c.conversationId,c.requestId,c.returnRequestId,c.status]),opinionState?.merges.map(m=>[m.id,m.requestId,m.jobIds]), group.map(entry => [entry.id, entry.messages, entry.items?.filter(i=>i.turnId===entry.turns?.at(-1)?.id).map(i=>[i.id,i.type,i.status,i.summary]), entry.turns?.map(turn=>[turn.id,turn.requestId,turn.status,turn.usage,turn.nativeTurnUsage,turn.diagnostics,turn.quotaUsage]), entry.handoffState])]);
   if (signature === messageSignature) {opinionUI.refresh();dualUI?.refreshSyntheses();return;}
+  // A token-only update in a normal conversation changes one body, preserving all
+  // other nodes, selection, expanded code blocks and scroll anchors.
+  const simple = !hydraOn() && !hydra.entries.length && !dualUI?.anyRecord(conversation)
+    && !(opinionState?.batches?.length || opinionState?.automatic?.cycles?.length || opinionState?.merges?.length)
+    && !group.some(c=>c.handoffState || c.messages.some(m=>m.internal || m.claudexTask));
+  const structure = simple ? JSON.stringify([conversation?.id,group.map(c=>[c.id,c.messages.map(({text,...rest})=>rest),c.turns,c.items]),state.providers?.[conversation?.provider]?.models]) : '';
+  if (structure && structure === messageStructure && group.every(c=>c.messages.every(m=>messageTexts.get(c.id+':'+m.id)===m.text || m.role==='assistant'&&m.streaming&&Boolean(messageTexts.get(c.id+':'+m.id))))) {
+    const transcript=$('#messages'), pinned=transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<120, oldScroll=transcript.scrollTop;
+    let updated=false;
+    for(const owner of group)for(const message of owner.messages){
+      const key=owner.id+':'+message.id;
+      if(messageTexts.get(key)===message.text)continue;
+      const article=transcript.querySelector(`[data-owner-id="${CSS.escape(owner.id)}"][data-message-id="${CSS.escape(message.id)}"]`);
+      const content=article?.querySelector(':scope > .message-body > .message-content, :scope > .message-content');
+      if(message.role!=='assistant'||!message.streaming||!content){updated=false;break;}
+      const next=markdown(message.text,message.id);next.append(element('span','streaming-indicator'));content.replaceWith(next);
+      messageTexts.set(key,message.text);updated=true;
+    }
+    if(updated){messageSignature=signature;transcript.scrollTop=pinned?transcript.scrollHeight:oldScroll;return;}
+  }
+  messageStructure=structure;
+  messageTexts=new Map(group.flatMap(c=>c.messages.map(m=>[c.id+':'+m.id,m.text])));
   messageSignature = signature;
   const view = $('#messages');
   const nearBottom = view.scrollHeight - view.scrollTop - view.clientHeight < 120;
@@ -1022,6 +1061,7 @@ function renderMessages(conversation) {
     previousOwner = owner.id;
     const article = element('article', `message ${message.role}${message.kind === 'steer' ? ' steering-message' : ''}`);
     article.dataset.provider = owner.provider;
+    if(message.id)article.dataset.messageId = message.id;
     if (delegated) article.classList.add('companion-delegated-message');
     article.dataset.timelineIndex=index;
     markTurn(article, message, owner);
@@ -1040,7 +1080,7 @@ function renderMessages(conversation) {
     header.append(time);
     if (message.text) {
       const user = message.role === 'user';
-      header.append(copyButton(message.text, user ? (message.kind === 'steer' ? uiText('Copiar a orientação') : uiText('Copiar o pedido')) : uiText('Copiar resposta completa'), user ? uiText('Não foi possível copiar o pedido.') : uiText('Não foi possível copiar a resposta.')));
+      header.append(copyButton(() => state.conversations.find(c=>c.id===owner.id)?.messages.find(m=>m.id===message.id)?.text || message.text, user ? (message.kind === 'steer' ? uiText('Copiar a orientação') : uiText('Copiar o pedido')) : uiText('Copiar resposta completa'), user ? uiText('Não foi possível copiar o pedido.') : uiText('Não foi possível copiar a resposta.')));
     }
     article.append(header);
     if (delegated && message.role === 'user') {
@@ -1428,7 +1468,7 @@ function renderApprovals(conversation) {
   approvalsSignature = signature;
   $('#approvals').replaceChildren();
   for (const request of requests) {
-    const card = element('section','approval');
+    const card = element('section','approval'); card.dataset.approvalId=request.id;
     const respond = result => api('/api/respond',{id:request.id,...result});
     if (request.method === 'session/request_permission') {
       const client=providerName(request.id.split(':')[0]);
@@ -1790,6 +1830,7 @@ function render() {
   renderActivity(focus);
   renderTurnUsage(focus);
   renderApprovals(conversation);
+  workHub?.update({conversationId:conversation?.id,hydraId:hydraOn()?hydraTask()?.id:collaborationUI.view==='claudex'?claudexUI?.selected:null,collaborationId:collaborationUI.view==='collaboration'?collaborationUI.selected:null});
   renderSend();
   renderUncertainty(conversation);
   renderHandoffRecovery(conversation);
@@ -2235,6 +2276,82 @@ async function leaveHydra(task, mode) {
   chooseMode(mode);
 }
 permissionControls = PermissionControls ? new PermissionControls({host:$('#permission-controls'),state:()=>state,key:composerKey,plan:()=>planMode,changed:()=>{renderSend();syncModePanel();}}) : null;
+function captureWorkProfile() {
+  const mode=hydraOn()?'hydra':dualUI?.record(current())||dualUI?.pendingFor()?'dual':opinionUI.automaticSetting()?'review':'normal';
+  return {mode,provider:providerId(),model:$('#model').value,effort:$('#effort').value,
+    sandbox:$('#sandbox').value,plan:planMode,permissionPolicy:permissionControls?.value()?{...permissionControls.value(),externalMcp:false}:undefined,
+    members:quotaSelections(),principal:dualUI?.record(current())?.principal||dualUI?.pendingFor()?.principal||'a',
+    principalProvider:dualUI?.record(current())?.members?.[dualUI.record(current()).principal]?.provider||quotaSelections()[Math.max(0,(dualUI?.pendingFor()?.principal||'a').charCodeAt(0)-97)]?.provider,review:opinionUI.automaticSetting(),
+    hydra:mode==='hydra'?{roles:claudexUI.roles(),author:claudexUI.controls.author.value,workspace:claudexUI.controls.workspace.value,requestMode:claudexUI.controls.requestMode.value}:undefined};
+}
+function workProfileBusy(){return sending||anyBusy()||Boolean(hydraTask());}
+async function applyWorkProfile(profile){
+  if(workProfileBusy())throw Error(uiText('Aguarda pelo fim do trabalho antes de aplicar um perfil.'));
+  if((profile.custom||profile.mode!=='dual') && (dualUI?.record(current()) || dualUI?.pendingFor()))throw Error(uiText('Aplica perfis guardados numa conversa sem Multi ativo.'));
+  const provider=profile.provider||providerId();
+  const supported=['codex','claude','antigravity'].includes(provider);
+  if(profile.permissionPolicy?.profile&&profile.permissionPolicy.profile!=='native'&&!supported)throw Error(uiText('Escolhe Codex, Claude ou Antigravity para aplicar só leitura protegida.'));
+  if(profile.members?.some(m=>providerIsOff(state.providers[m.provider])||!state.providers[m.provider]?.models.some(x=>x.id===m.model)))throw Error(uiText('A equipa guardada está indisponível. Escolhe os participantes novamente.'));
+  if(profile.hydra?.roles?.some(r=>!['codex','claude','antigravity'].includes(r)))throw Error(uiText('A equipa guardada está indisponível. Escolhe os participantes novamente.'));
+  if(profile.custom&&profile.mode==='dual'&&((profile.members?.length||0)<2 || current()&&current().provider!==provider))throw Error(uiText('Aplica este perfil Multi numa nova conversa com o cliente guardado.'));
+  if(profile.review?.participants?.some(m=>providerIsOff(state.providers[m.provider])||!state.providers[m.provider]?.models.some(x=>x.id===m.model)))throw Error(uiText('A equipa guardada está indisponível. Escolhe os participantes novamente.'));
+  if(profile.provider){
+    if(providerIsOff(state.providers?.[provider])||!state.providers?.[provider]?.models.some(m=>m.id===profile.model))throw Error(uiText('O cliente ou modelo guardado não está disponível. Revê as opções.'));
+    if($('#provider').disabled&&provider!==providerId())throw Error(uiText('Não é possível mudar de cliente nesta conversa.'));
+    $('#provider').value=provider;$('#provider').dispatchEvent(new Event('change',{bubbles:true}));
+    $('#model').value=profile.model;$('#model').dispatchEvent(new Event('change',{bubbles:true}));
+    if([...$('#effort').options].some(o=>o.value===profile.effort))$('#effort').value=profile.effort;
+  }
+  if(profile.permissionPolicy&&permissionControls){const p=profile.permissionPolicy;
+    permissionControls.profile.value=p.profile;permissionControls.network.checked=Boolean(p.network);permissionControls.mcp.checked=false;
+    permissionControls.profile.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  if(profile.plan!==undefined)planMode=Boolean(profile.plan);
+  if(profile.sandbox&&[...$('#sandbox').options].some(o=>o.value===profile.sandbox))$('#sandbox').value=profile.sandbox;
+  if(profile.mode!=='hydra' && hydraOn())hydraDrafts.delete(composerKey());
+  if(profile.mode!=='review')opinionUI.automaticDrafts.set(composerKey(),null);
+  if(profile.mode==='hydra'&&profile.hydra){
+    hydraDrafts.set(composerKey(),profile.hydra.roles);claudexUI.preset(Object.fromEntries((profile.members||[]).map(m=>[m.provider,m])));
+    for(const k of ['author','workspace','requestMode'])claudexUI.controls[k].value=profile.hydra[k];
+    claudexUI.controls.externalEnabled.value='false';claudexUI.controls.externalRisk.value='false';
+    render();
+  }else if(profile.mode==='dual'&&profile.custom){
+    const members=profile.members||[];
+    if(members.length<2||members.some(m=>providerIsOff(state.providers[m.provider])||!state.providers[m.provider]?.models.some(x=>x.id===m.model)))throw Error(uiText('A equipa guardada está indisponível. Escolhe os participantes novamente.'));
+    const participants=members.filter(m=>m.provider!==(current()?.provider||providerId()));
+    const principalProvider=profile.principalProvider||members[(profile.principal||'a').charCodeAt(0)-97]?.provider;
+    const ordered=[{provider:current()?.provider||providerId()},...participants];
+    const principal=String.fromCharCode(97+Math.max(0,ordered.findIndex(m=>m.provider===principalProvider)));
+    const choice={participants,principal,multiVersion:2};
+    if(current()){await api(`/api/conversations/${current().id}/dual`,choice);accept(await api('/api/state'));}else dualUI.pending.set(composerKey(),choice);render();
+  }else if(profile.mode==='review'&&profile.review){opinionUI.automaticDrafts.set(composerKey(),profile.review);render();}
+  else if(profile.mode==='review')opinionUI.configureAutomatic();else if(profile.mode==='dual')dualUI.configure();
+  saveSettingsDraft();renderPermissionTips();render();
+  toast(uiText('Perfil preparado. Confirma as opções antes de enviar.'));
+}
+function requestSummary(){
+  const selections=quotaSelections();
+  const team=selections.map(m=>`${providerName(m.provider)} · ${state.providers[m.provider]?.models.find(x=>x.id===m.model)?.name||m.model}`).join(' + ');
+  const mode=hydraOn()?'Hydra':dualUI?.record(current())||dualUI?.pendingFor()?'Multi':opinionUI.automaticSetting()?uiText('Com revisão'):uiText('Um agente');
+  const policy=permissionControls?.value();
+  const access=policy?.profile&&policy.profile!=='native'?policyLabel(policy):$('#sandbox').selectedOptions[0]?.textContent||uiText('Nativo');
+  return [mode,team,planMode?uiText('Planear'):null,access,shortPath(conversationFolder(current())||project()?.root||$('#cwd').value)||uiText('Pasta automática')].filter(Boolean).join(' · ');
+}
+workProfiles = new WorkProfiles({host: $('.next-request'), capture: captureWorkProfile, apply: applyWorkProfile, summary: requestSummary, busy: workProfileBusy, toast});
+const inboxTrigger=element('button','secondary-button work-inbox-trigger',uiText('Pendências'));
+inboxTrigger.id='work-inbox';inboxTrigger.type='button';$('#search-content').after(inboxTrigger);
+const deliverablesTrigger=element('button','secondary-button',uiText('Entregáveis'));deliverablesTrigger.id='work-deliverables';deliverablesTrigger.type='button';inboxTrigger.after(deliverablesTrigger);
+function focusWorkRoute(route){
+  const selector=route.approvalId?`[data-approval-id="${CSS.escape(route.approvalId)}"]`:route.messageId?`[data-message-id="${CSS.escape(route.messageId)}"]`:route.turnId?`[data-turn-id="${CSS.escape(route.turnId)}"]`:null;
+  const target=selector&&document.querySelector(selector);if(target){target.scrollIntoView({block:'center'});target.tabIndex=-1;target.focus({preventScroll:true});}
+}
+workHub=new WorkHubUI({inboxTrigger,deliverablesTrigger,getState:()=>state,navigate:async route=>{
+  if(route.mode==='hydra'){collaborationUI.show('claudex');await claudexUI.choose(route.taskId);}
+  else if(route.mode==='collaboration'){collaborationUI.show('collaboration');await collaborationUI.choose(route.taskId);}
+  else choose(route.conversationId);
+  focusWorkRoute(route);
+},openPlan:(id,doc)=>{const c=state.conversations.find(c=>c.id===id);if(c)openPlanDocument(c,doc);},loadTask:route=>api(`/api/${route.mode==='hydra'?'claudex':'collaborations'}/${route.taskId}`)});
+const backupsHost=element('section','config-card');backupsHost.id='backup-settings';$('#settings-details').append(backupsHost);mountBackups(backupsHost,{api,toast,t:uiText});
 function syncModePanel() {
   if (!state) return;
   const conversation = current(), task = hydraTask(conversation), pair = hydraPair(conversation);
@@ -2276,6 +2393,7 @@ function syncModePanel() {
   setup.sync();
   permissionControls?.render({multi:Boolean(record||pending),lastTurn:targetMember(conversation)?.turns?.at(-1),busy:sending,fixedPolicy:task?.permissionPolicy,providers:pair||dualPair||[providerId()]});
   $('#sandbox').hidden=Boolean(permissionControls?.value()?.profile&&permissionControls.value().profile!=='native');
+  workProfiles?.update();
   const access = $('#mode-access');
   const terminal = nativeUI.session() ? 'codex' : claudeUI.session() ? 'claude' : openCodeUI.session() ? 'opencode' : agyUI.session() ? 'antigravity' : null;
   const targets = record ? multiTargets(record) : [];
@@ -2536,7 +2654,7 @@ async function submitDual({ text, draftImages, imageDraftKey, importedContext, c
     imageAttachments.consume(draftImages);
     for (const member of keys) settingDrafts.delete(`${key}:${record.members[member].provider}`);
     composerDrafts.clear(key, text);
-    if (selected === conversation.id && $('#prompt').value === text) { $('#prompt').value = ''; composerIntent = null; }
+    if (selected === conversation.id && $('#prompt').value === text) { $('#prompt').value = ''; composerIntent = null; rememberComposer(); }
   } catch (error) { if(error.status)dualUI.pendingSend=null;toast(error.message); }
   finally { sending = false; try { accept(await api('/api/state')); } catch { /* SSE reconnect handles transport loss; do not replay writes. */ } render(); }
 }
@@ -2593,7 +2711,7 @@ $('#composer').addEventListener('submit',async event=> {
       if(importedContext)throw new Error(uiText('A importação só pode seguir num pedido novo, depois de terminar o turno.'));
       const result = await api(`/api/conversations/${conversationAtSubmit.id}/steer`, { text, requestId: crypto.randomUUID(), expectedTurnId: steeringTarget, mode:composerIntent.deliveryMode||chosenDelivery() });
       if (!result.accepted) throw new Error(uiText('Não foi possível guardar a mensagem. Nada foi reenviado.'));
-      if (selected === conversationAtSubmit.id && $('#prompt').value === text) { $('#prompt').value = ''; composerIntent = null; }
+      if (selected === conversationAtSubmit.id && $('#prompt').value === text) { $('#prompt').value = ''; composerIntent = null; composerDrafts.clear(draftKey(conversationAtSubmit,selectedProject),text); rememberComposer(); }
       return;
     }
     if (!conversation) {
@@ -2617,7 +2735,7 @@ $('#composer').addEventListener('submit',async event=> {
     projectMemory.consume(draftKey(conversation,selectedProject),importedContext);
     settingDrafts.delete(settingsDraftKey);
     composerDrafts.clear(draftKey(conversation,selectedProject),text);
-    if (selected === conversation.id && $('#prompt').value === text) { $('#prompt').value = ''; composerIntent = null; }
+    if (selected === conversation.id && $('#prompt').value === text) { $('#prompt').value = ''; composerIntent = null; rememberComposer(); }
     if (result.conversationId && result.conversationId !== conversation.id) {
       switchTargets.delete(conversation.id);
       if (!state.conversations.some(entry => entry.id === result.conversationId)) accept(await api('/api/state'));
@@ -2701,7 +2819,7 @@ async function boot(recovering = false) {
     token = initial.token;
     state = initial.state;
     if(!recovering&&!current()&&selectedProject)selectedProvider=state.projectCatalog?.projects.find(p=>p.id===selectedProject)?.defaults?.provider||selectedProvider;
-    if(!recovering){const draft=composerDrafts.get(composerKey());$('#prompt').value=draft.text;composerIntent=draft.intent;$('#cwd').value=conversationFolder(current())||project()?.root||draft.cwd||'';}
+    if(!recovering){const draft=composerDrafts.get(composerKey());$('#prompt').value=draft.text;composerIntent=draft.intent;$('#cwd').value=conversationFolder(current())||project()?.root||draft.cwd||'';rememberComposer();}
     render();
     listen();
   } catch (error) {

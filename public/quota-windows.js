@@ -1,5 +1,12 @@
-import { t as uiText } from './i18n.js';
+import { locale as uiLocale, t as uiText } from './i18n.js';
 export const quotaWindowOrder = (a, b) => (a.windowDurationMins || Infinity) - (b.windowDurationMins || Infinity);
+
+export function quotaWindowLabel(quota) {
+  if (quota.windowDurationMins === 300) return uiText('5 horas');
+  if (quota.windowDurationMins === 10080) return uiText(quota.label || 'Semanal');
+  if (quota.windowDurationMins) return uiText`${quota.windowDurationMins.toLocaleString(uiLocale())} minutos`;
+  return quota.label === 'Limite' ? uiText('Limite') : quota.label;
+}
 
 /** Associate only the native groups we recognize; never borrow another subscription's quota. */
 export function selectedQuotas(provider, model, windows = [], metadata = {}, { strict = false } = {}) {

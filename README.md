@@ -12,6 +12,18 @@ Abre `HYDRAQ.desktop` nesta pasta. O atalho inicia o serviço local e abre o bro
 
 O HYDRAQ só escuta em `127.0.0.1`. A chave da sessão local só é entregue a pedidos com o cabeçalho próprio da página (`X-HYDRAQ-Bootstrap`); uma ferramenta que apenas lê um endereço, como o leitor de URLs de um modelo, não a obtém. Não precisa de alojamento remoto. A inferência continua a ser feita pelo serviço do cliente escolhido, através da tua conta e dos limites do teu plano.
 
+## Organização do trabalho
+
+**Cliente, modelo e raciocínio** estão acessíveis na barra do chat e em **Configurações e detalhes → Próximo pedido**, no painel lateral. O painel lateral também inclui **Perfis de trabalho**: **Analisar sem alterar**, **Implementar com revisão**, **Comparar propostas** e os perfis que guardares neste navegador. Aplicar um perfil prepara as opções, desativa MCP externos e preserva o principal de um perfil Multi.
+
+**Pendências**, na barra lateral, reúne autorizações, perguntas, interrupções, falhas e resultados por confirmar, com filtros e acesso à origem. **Entregáveis** mostra os ficheiros, planos e imagens registados na conversa ou equipa selecionada: uma referência num texto, por si só, não prova que o ficheiro foi criado. A pesquisa lateral permite procurar projetos, títulos e conteúdo das mensagens públicas.
+
+## Cópias de segurança
+
+Em **Configurações e detalhes → Cópias de segurança**, cria e exporta uma cópia ou importa uma exportação. Inclui o histórico local, catálogo de projetos, memórias, pareceres e revisões (incluindo arquivo), equipas Multi/Hydra/Colaboração e disponibilidade dos clientes. Exclui ficheiros de credenciais, conteúdo das pastas dos projetos, anexos, sessões dos clientes originais, rascunhos, preferências do navegador e conversas de voz da mascote. As cópias locais preservam os dados integrais; a exportação oculta padrões de segredos reconhecidos, mas pode conter informação privada das conversas.
+
+A recuperação exige pré-visualização e confirmação, e só se aplica ao fechar e voltar a iniciar o servidor. Guarda primeiro uma cópia do estado anterior. Se houver trabalho em curso ou alterações aos dados desde a pré-visualização, recusa ou cancela a recuperação. Não volta a executar pedidos. Uma exportação não permite reconstruir os ficheiros de um projeto nem garante que uma sessão nativa possa ser retomada noutro computador. Limite de 128 MiB por cópia; ficheiros locais privados em `.hydraq/backups/`.
+
 ## Chaves das funcionalidades opcionais
 
 O servidor carrega automaticamente o ficheiro `.env` na raiz da HYDRAQ, tanto com `npm start` como pelo atalho do ambiente de trabalho. Usa o formato de [`.env.example`](.env.example):
@@ -27,7 +39,7 @@ Os clientes originais mantêm a sua autenticação. A chave Cursor continua no f
 
 ## Utilizar
 
-1. Abre **Nova conversa** e escolhe **Cliente original**: Codex, Antigravity, Claude Code, Cursor ou OpenCode. Confirma que aparece ligado.
+1. Abre **Nova conversa**, escolhe o cliente diretamente na barra do chat: Codex, Antigravity, Claude Code, Cursor ou OpenCode. Confirma que aparece ligado.
 2. Indica o caminho absoluto do projeto e escolhe modelo, raciocínio e modo de acesso. No Antigravity, Executar usa as permissões do CLI, Aceitar edições usa `--mode accept-edits` e Planear é mantido só de leitura por um hook da HYDRAQ (ver «Antigravity original»).
 3. Envia o pedido. O cliente original recebe o contexto e as instruções do projeto, utiliza as suas ferramentas e apresenta progresso e resultado.
 4. No Codex, Claude Code e Cursor, responde aos pedidos de autorização na conversa. No Claude Code e no Cursor aparecem também perguntas com opções (com resposta livre no Claude), e no Cursor planos para rever. O Antigravity headless segue a política nativa e recusa ações que exigem uma confirmação indisponível. **Parar** interrompe o processo/turno em execução.

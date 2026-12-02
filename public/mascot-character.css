@@ -87,3 +87,7 @@
   .mascot-svg * { animation: none !important; transition: none !important; }
   .companion-launcher:is(:hover, :focus-visible) .mascot-svg .neck { translate: none; }
 }
+
+@media (max-width: 800px) {
+  .topbar .mascot-character { width: 40px; height: 36px; }
+}

@@ -1,8 +1,12 @@
 # Estado e histórico do HYDRAQ
 
-Versão atual: 215
+Versão atual: 217
 
 ## Resumo atual
+
+- Barra do chat e painel lateral (entrada 217): cliente, modelo, raciocínio e ações regressam à barra do chat. Modo, permissões e controlos do próximo pedido voltam ao painel lateral, com os perfis guardados nas definições. As duas formas de escolher o modelo mantêm-se sincronizadas.
+
+- Uso diário e organização (entrada 216): perfis locais, pendências, entregáveis e pesquisa conjunta. Rascunhos independentes entre separadores, atualização parcial das respostas em direto, opções avançadas Hydra recolhidas e mascote no cabeçalho móvel. Cópias locais com pré-visualização e recuperação no arranque. Testes de código e interação DOM aprovados; validação visual e inferência nativa pendentes.
 
 - Atualizações em direto (entrada 215): o navegador recebe apenas os campos e conversas alterados. Uma ligação lenta recebe o estado mais recente quando volta a conseguir ler, e uma ligação interrompida recupera sem reenviar pedidos. Validado no Chrome com três clientes Multi simulados.
 
@@ -2819,3 +2823,17 @@ Versão atual: 215
 - O servidor agrupa atualizações em intervalos de 100 ms e envia apenas os campos e conversas alterados desde a revisão entregue a cada navegador. Quando a ligação não acompanha, deixa de acumular estados completos e envia a diferença mais recente assim que a ligação volta a aceitar dados.
 - O navegador aplica as diferenças pela revisão do próprio fluxo. Se perder a ligação ou a revisão de base, volta a obter o estado atual, sem reenviar pedidos. Os clientes da interface anterior continuam a receber estados completos.
 - Verificado: 13 testes focados. O Chrome, com 10,6 MB de histórico simulado e três participantes no Multi, recebeu as respostas em direto e após interrupção forçada da ligação, sem recarregar a página nem duplicar pedidos. Falta validar com os clientes nativos. A instância na porta 4318 requer reinício.
+
+### 216 — 2026-11-11 — Codex e GPT-6.1 Sol — interface, organização e cópias locais
+
+- Próximo pedido reúne modo, equipa, modelos, permissões e pasta, com resumo recolhível e perfis predefinidos/guardados no navegador. Aplicar não envia pedidos nem reativa MCP externo; perfis Multi preservam o principal. Hydra separa opções essenciais e avançadas. Mascote móvel passa ao cabeçalho, com controlos mais compactos; corrigidos campos ocultos, contraste e traduções.
+- Pendências reúne decisões e estados que exigem atenção, com filtros e abertura da origem. Entregáveis usa ficheiros, planos e imagens registados, sem inferir criações a partir de texto. Pesquisa lateral reúne projetos, títulos e mensagens. Rascunhos persistem por entrada entre separadores; limpar após envio respeita edições concorrentes. O streaming normal atualiza apenas o corpo alterado e conserva as outras mensagens e o texto atual ao copiar.
+- Cópias locais autenticadas incluem conversas, projetos, memórias, equipas e pareceres/revisões com arquivo. Exportação oculta segredos reconhecidos; credenciais separadas, projetos, anexos, sessões nativas, voz da mascote e dados do navegador ficam fora. Recuperação exige pré-visualização e confirmação, aplica no próximo arranque e conserva uma cópia anterior; recusa trabalho ativo, caminhos/ficheiros indevidos e alterações posteriores à pré-visualização.
+- Verificado: 84 testes focados finais; sete testes novos cobrem concorrência, recuperação, autenticação/origem e arquivo. A suíte geral teve 779 aprovações e excedeu o limite artificial de 45 s no ficheiro hydra-validation; repetido com limite adequado, passou 42/42 em 72 s. Ensaio DOM com clientes simulados confirmou configuração, perfis (incluindo principal Multi), streaming sem recriar mensagens e cópia atualizada, pendências, entregáveis, pesquisa, rascunhos, criação/pré-visualização de cópias e Hydra. Leitura dos dados reais (13 ficheiros, cerca de 12 MB) passou a validação de formato, sem restauro.
+- Limites: navegador indisponível nesta sessão; disposição visual em computador/telemóvel e pedidos com clientes nativos ainda não validados. Delegações Sol interrompidas por limite de utilização; integração e verificação concluídas pelo agente principal. Sem commit ou publicação. Versão 216 ativa na porta 4318 (PID 222297), num terminal Ptyxis visível: cinco clientes ligados, 133 conversas preservadas e módulos novos com resposta HTTP 200. Instância temporária de testes encerrada.
+
+
+### 217 — 2026-11-11 — Codex — reposição dos controlos do chat e das definições laterais
+
+- Reposta a disposição da versão 215 para a escolha do cliente, modelo e raciocínio e para as ações da barra do chat. Modo, permissões e terminal voltam ao painel lateral; os controlos espelhados estão em Configurações e detalhes → Próximo pedido. Os perfis ficam numa secção recolhível das definições. As restantes melhorias da entrada 216 continuam disponíveis.
+- Verificado: 37 testes focados passaram. A instância isolada confirmou no DOM a posição dos controlos, a escolha de dois modelos nos dois locais e a sincronização nos dois sentidos, bem como perfis Multi, streaming, pesquisa, pendências, entregáveis e cópias. Sem validação visual no navegador. Alteração de interface servida pela instância existente ao recarregar a página, sem reinício.

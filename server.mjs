@@ -1,3 +1,4 @@
+import { HydraqBackups } from './lib/backups.mjs';
 import './lib/env.mjs';
 import { cursorCredentialVariables } from './lib/cursor-auth.mjs';
 import path from 'node:path';
@@ -10,7 +11,11 @@ for (const key of cursorCredentialVariables) delete process.env[key];
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.HYDRAQ_PORT || 4318);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('HYDRAQ_PORT inválida.');
-const hydraq = new Providers({ dataDir: path.resolve(process.env.HYDRAQ_DATA_DIR || path.join(root, '.hydraq')), defaultCwd: root });
+const dataDir = path.resolve(process.env.HYDRAQ_DATA_DIR || path.join(root, '.hydraq'));
+const recovery = await new HydraqBackups(dataDir).applyPending();
+if(recovery?.aborted)console.error('Recuperação cancelada: os dados mudaram desde a pré-visualização.');
+if(recovery?.restored)console.log('Histórico recuperado. A cópia anterior foi conservada.');
+const hydraq = new Providers({ dataDir, defaultCwd: root });
 await hydraq.load();
 const server = createHttpServer({ hydraq, publicDir: path.join(root, 'public') });
 server.on('error', error => {

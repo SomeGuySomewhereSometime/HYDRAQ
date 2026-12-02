@@ -92,7 +92,7 @@ export class CollaborationUI {
     this.saveDraft(); this.selected = id; this.detail = null; this.owner = null; this.pendingSend = null; this.signature = this.workSignature = this.approvalSignature = '';
     if(id){this.thread.replaceChildren(node('p','col-hint',uiText('A abrir colaboração…')));this.work.replaceChildren();}
     if (id) localStorage.setItem('hydraq.collaboration', id); else localStorage.removeItem('hydraq.collaboration');
-    this.settings.open = !id; this.draftOwner = id || 'new:' + (this.controls.project.value || 'folder'); this.restoreDraft(); this.render(); if (id) this.refresh(true);
+    this.settings.open = !id; this.draftOwner = id || 'new:' + (this.controls.project.value || 'folder'); this.restoreDraft(); this.render(); if (id) return this.refresh(true);
   }
   render() {
     const state = this.getState(); if (!state) return;

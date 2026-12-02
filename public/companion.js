@@ -167,6 +167,20 @@ export class CompanionUI {
 
     this.root.append(this.panel, this.launcher);
     document.body.append(this.root);
+    this.mobileLayout = window.matchMedia('(max-width: 800px)');
+    const topbar = document.querySelector('.topbar');
+    if (topbar) {
+      const dock = () => {
+        if (this.mobileLayout.matches) {
+          topbar.insertBefore(this.launcher, document.getElementById('inspector-toggle'));
+        } else {
+          this.root.append(this.launcher);
+          this.#restoreMascotPosition();
+        }
+      };
+      this.mobileLayout.addEventListener('change', dock);
+      if (this.mobileLayout.matches) dock();
+    }
     this.#enableMascotDragging();
     let enabled = true;
     try { enabled = localStorage.getItem('hydraq.mascot.animation') !== 'off'; } catch { /* Use the default. */ }
@@ -200,6 +214,7 @@ export class CompanionUI {
   }
 
   #placeMascot(x, y, remember = false) {
+    if (this.mobileLayout.matches) return;
     const bounds = this.root.getBoundingClientRect();
     const launcher = this.launcher.getBoundingClientRect();
     const clamp = (value, max) => Math.min(Math.max(8, value), Math.max(8, max - 8));
@@ -216,7 +231,7 @@ export class CompanionUI {
   #enableMascotDragging() {
     let drag = null;
     this.launcher.addEventListener('pointerdown', event => {
-      if (!this.character || !event.isPrimary || event.button !== 0) return;
+      if (this.mobileLayout.matches || !this.character || !event.isPrimary || event.button !== 0) return;
       const rect = this.launcher.getBoundingClientRect();
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, moved: false };
       this.launcher.setPointerCapture(event.pointerId);
@@ -248,6 +263,11 @@ export class CompanionUI {
       const rect = this.launcher.getBoundingClientRect();
       this.#placeMascot(rect.left, rect.top);
     });
+    this.#restoreMascotPosition();
+  }
+
+  #restoreMascotPosition() {
+    if (this.mobileLayout.matches) return;
     try {
       const saved = JSON.parse(localStorage.getItem('hydraq.mascot.position'));
       if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) && saved.x >= 0 && saved.x <= 1 && saved.y >= 0 && saved.y <= 1) {

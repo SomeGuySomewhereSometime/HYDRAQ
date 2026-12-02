@@ -1,5 +1,5 @@
 import { t as uiText } from './i18n.js';
-import { searchConversations } from './conversation-search.js';
+import { normalizeSearch, searchConversations } from './conversation-search.js';
 const el = (tag, cls, text) => { const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node; };
 const inside = (root,folder) => folder===root || folder.startsWith(root==='/'?'/':root+'/');
 const names={codex:'Codex',claude:'Claude Code',antigravity:'Antigravity',cursor:'Cursor',opencode:'OpenCode'};
@@ -65,7 +65,9 @@ export class ProjectUI {
     Object.assign(this,{getState,api,refresh,choose,openProject,newChat,toast,memory,git});this.open=new Set();this.archived=false;
     this.search=document.querySelector('#project-search');
     this.search.addEventListener('input',()=>{this.signature='';this.render(this.selection);});
-    const contentSearch=this.button(uiText('Pesquisar conteúdo…'),()=>this.searchContent());contentSearch.id='search-content';contentSearch.className='secondary-button';this.search.after(contentSearch);
+    const contentSearch=this.button(uiText('Pesquisar em todas as conversas'),()=>this.searchContent(this.search.value),'secondary-button');
+    contentSearch.id='search-content';this.search.after(contentSearch);
+    this.search.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();this.searchContent(this.search.value);}});
     document.querySelector('#new-project').addEventListener('click',()=>this.editProject());
     document.querySelector('#organize-projects').addEventListener('click',()=>this.organize());
     document.querySelector('#show-archived').addEventListener('click',()=>{this.archived=!this.archived;this.signature='';this.render(this.selection);});
@@ -88,18 +90,18 @@ export class ProjectUI {
     try{await action();}catch(error){this.toast(error.message);}finally{for(const b of buttons)b.disabled=false;}
   }
   render(selection){
-    this.selection=selection||{};const state=this.getState(),catalog=state.projectCatalog||{projects:[],groups:{},revision:0},groups=conversationGroups(state),query=this.search.value.trim().toLocaleLowerCase('pt');
+    this.selection=selection||{};const state=this.getState(),catalog=state.projectCatalog||{projects:[],groups:{},revision:0},groups=conversationGroups(state),query=normalizeSearch(this.search.value.trim());
     const signature=JSON.stringify([catalog,groups.map(g=>[g.id,g.title,g.latest.updatedAt,g.members.map(c=>c.status)]),(this.getState().dual?.records||[]).filter(r=>r.active).map(r=>[r.groupId,Object.values(r.members).map(m=>m.provider)]),this.selection,query,this.archived]);
     if(signature===this.signature)return;this.signature=signature;
     const list=document.querySelector('#conversation-list');list.replaceChildren();document.querySelector('#conversation-count').textContent=String(groups.length).padStart(2,'0');
-    const matches=g=>g.title.toLocaleLowerCase('pt').includes(query);
+    const matches=g=>normalizeSearch(g.title).includes(query);
     const visible=groups.filter(g=>this.archived?g.organization.archived||catalog.projects.find(p=>p.id===g.organization.projectId)?.archived:!g.organization.archived);
     const sorted=[...catalog.projects].sort((a,b)=>{
       const last=p=>groups.filter(g=>g.organization.projectId===p.id).reduce((max,g)=>g.latest.updatedAt>max?g.latest.updatedAt:max,p.updatedAt);
       return last(b).localeCompare(last(a));
     });
     for(const project of sorted){
-      const own=visible.filter(g=>g.organization.projectId===project.id),nameMatch=project.name.toLocaleLowerCase('pt').includes(query);
+      const own=visible.filter(g=>g.organization.projectId===project.id),nameMatch=normalizeSearch(project.name).includes(query);
       if((!this.archived&&project.archived)||(this.archived&&!project.archived&&!own.length)||(!nameMatch&&!own.some(matches)))continue;
       const details=el('details','project-section');details.open=this.open.has(project.id)||this.selection.projectId===project.id||Boolean(query);
       details.addEventListener('toggle',()=>{if(details.open)this.open.add(project.id);else this.open.delete(project.id);});
@@ -120,17 +122,36 @@ export class ProjectUI {
     document.querySelector('#new-project').disabled=Boolean(catalog.error);document.querySelector('#organize-projects').disabled=Boolean(catalog.error)||!catalog.projects.some(p=>!p.archived);
     this.renderOverview();
   }
-  searchContent(){
-    const form=this.modal(uiText('Pesquisar conteúdo em todas as conversas')),query=this.input('',1000),provider=this.select([['',uiText('Todos os clientes')],...Object.entries(names)],''),project=this.select([['',uiText('Todos os projetos')],['loose',uiText('Sem projeto')],...(this.getState().projectCatalog?.projects||[]).map(p=>[p.id,p.name])],''),since=this.input(),file=this.input(),results=el('div');
-    query.type='search';query.placeholder=uiText('Palavras na mensagem');since.type='date';file.placeholder=uiText('Ficheiro observado (opcional)');
-    this.field(form,uiText('Conteúdo'),query);this.field(form,uiText('Cliente'),provider);this.field(form,uiText('Projeto'),project);this.field(form,uiText('Desde'),since);this.field(form,uiText('Ficheiro'),file);
-    const submit=el('button','',uiText('Pesquisar'));submit.type='submit';form.append(submit,el('p','',uiText('Inclui conversas arquivadas. Resultados do histórico público guardado; mensagens internas são excluídas.')),results);
-    form.addEventListener('submit',event=>{event.preventDefault();const matches=searchConversations(this.getState().conversations,{query:query.value,provider:provider.value,projectId:project.value,since:since.value,file:file.value});results.replaceChildren(el('p','',`${matches.length} ${matches.length===1?uiText('resultado'):uiText('resultados')}`));let shown=0;
-      const more=this.button(uiText('Mostrar mais'),append);
-      const self=this;
-      function append(){more.remove();for(const match of matches.slice(shown,shown+30)){const open=self.button(match.title,()=>{self.dialog.close();self.choose(match.conversationId);});results.append(open,el('small','',`${names[match.provider]||match.provider} · ${match.date.slice(0,10)}`),el('p','',match.excerpt));}shown+=30;if(shown<matches.length)results.append(more);}
+  searchContent(initial=''){
+    const projects=this.getState().projectCatalog?.projects||[];
+    const form=this.modal(uiText('Pesquisar em todas as conversas')),query=this.input(initial,1000),provider=this.select([['',uiText('Todos os clientes')],...Object.entries(names)],''),project=this.select([['',uiText('Todos os projetos')],['loose',uiText('Sem projeto')],...projects.map(p=>[p.id,p.name])],''),since=this.input(),file=this.input(),results=el('div','conversation-search-results');
+    query.type='search';query.placeholder=uiText('Título, projeto ou mensagem');since.type='date';file.placeholder=uiText('Ficheiro observado (opcional)');
+    this.field(form,uiText('Termos de pesquisa'),query);this.field(form,uiText('Cliente'),provider);this.field(form,uiText('Projeto'),project);this.field(form,uiText('Desde'),since);this.field(form,uiText('Ficheiro'),file);
+    const submit=el('button','',uiText('Pesquisar'));submit.type='submit';
+    const count=el('p');count.setAttribute('role','status');
+    form.append(submit,el('p','',uiText('Inclui conversas arquivadas. Resultados do histórico público guardado; mensagens internas são excluídas.')),count,results);
+    const run=()=>{
+      const state=this.getState();
+      const matches=searchConversations(state.conversations,{query:query.value,provider:provider.value,projectId:project.value,since:since.value,file:file.value,projects:state.projectCatalog?.projects||[]});
+      count.textContent=uiText`${matches.length} resultados`;
+      results.replaceChildren();let shown=0;
+      const more=this.button(uiText('Mostrar mais'),()=>append(true));
+      const kinds={title:uiText('Título'),project:uiText('Projeto'),message:uiText('Mensagem')};
+      const append=focus=>{
+        more.remove();const batch=[];
+        for(const match of matches.slice(shown,shown+30)){
+          const row=el('article','conversation-search-result'), open=this.button(match.title,()=>{this.dialog.close();this.choose(match.conversationId,match);});
+          row.append(open,el('small','',[kinds[match.kind],match.project,names[match.provider]||match.provider,match.date.slice(0,10)].filter(Boolean).join(' · ')));
+          if(match.kind==='message') row.append(el('p','',match.excerpt));
+          results.append(row);batch.push(open);
+        }
+        if(focus)batch[0]?.focus();
+        shown+=batch.length;if(shown<matches.length)results.append(more);
+      };
       append();
-    });query.focus();
+    };
+    form.addEventListener('submit',event=>{event.preventDefault();run();});
+    query.focus();if(initial.trim())run();
   }
   groupRow(group){
     const row=el('div','conversation-row'),button=this.button('',()=>this.choose(group.latest.id),`conversation-link${this.selection.group===group.id?' active':''}`);
