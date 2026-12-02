@@ -253,3 +253,17 @@ test('diagnósticos distinguem recusa por política/hook de aprovação indispon
   assert.equal(ps.allowNonWorkspaceAccess, false);
   assert.deepEqual(ps.permissions.allow, ['command(/usr/bin/bwrap)', 'mcp(hydraq/read_dialogue)']);
 });
+
+test('ACP releases the cancelled process before resuming the same native conversation', async t => {
+  const {client,dir} = await setup(t);
+  const c = await client.create({cwd:dir,model:'gemini-4-hydrogen',effort:'low'});
+  await client.send(c.id,'acp-active-tool-hold','first');
+  await waitFor(()=>c.items.some(item=>item.status==='inProgress'));
+  const nativeId=c.threadId;
+  await client.interrupt(c.id);
+  await waitFor(()=>c.turns[0].processClosed && !client.session);
+  assert.equal(c.turns[0].nativeStopConfirmed,true);
+  await client.send(c.id,'continua','next');
+  await waitFor(()=>c.status==='completed');
+  assert.equal(c.threadId,nativeId);
+});

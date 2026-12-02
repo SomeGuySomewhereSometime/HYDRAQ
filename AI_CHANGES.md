@@ -1,8 +1,10 @@
 # Estado e histórico do HYDRAQ
 
-Versão atual: 218
+Versão atual: 219
 
 ## Resumo atual
+
+- Redirecionamento Antigravity (entrada 219): a fila aguarda o resultado nativo e o fecho do processo anterior antes de retomar.
 
 - Antigravity ACP no chat Normal, aprovações nativas e isolamento verificado (entrada 218): chat Normal do Antigravity passa a usar `agy acp` com aprovações nativas pontuais na própria conversa (`allow_once` / `reject_once` via hook `PreToolUse` `force_ask`, sem alterar `settings.json`), mantendo `stream-json` com `--settings` por processo em Multi e Hydra. Verificação prévia de isolamento `bwrap` para Só leitura e Projeto confinado, deteção de inatividade que respeita ferramentas/aprovações, recusa limpa para ID ou modelo indisponível, suporte a `gemini-pro-orchestrator*` e termos Google (Cláusula 6) atualizados. Validado em 147 testes simulados e numa instância isolada com `agy 1.5.22` real (continuidade headless ↔ ACP ↔ terminal, aprovações, `bwrap` e erros). Instância 4318 preservada sem reinício.
 
@@ -2848,3 +2850,8 @@ Versão atual: 218
 - **Verificação simulada:** 147/147 testes aprovados (`test/antigravity-acp.test.mjs` — 8 novos testes com `test/fixtures/fake-agy-acp.mjs` — mais `antigravity*.test.mjs`, `command-sandbox.test.mjs`, `permissions.test.mjs`, `dual.test.mjs`, `multi.test.mjs`, `claudex-inplace.test.mjs`, `provider-*.test.mjs`, `progress.test.mjs`, `i18n.test.mjs`, `http-events.test.mjs`).
 - **Validação real isolada (`agy 1.5.22`, porta HTTP efémera, projeto fictício em `/var/tmp`, hooks isolados em `.agents/hooks.json`):** confirmada continuidade no mesmo ID (`stream-json` → ACP → troca para `claude-sonnet-5-5` → `AntigravityTerminal` + 3 turnos legíveis em SQLite + `agy -p --conversation`); aprovações reais via `/api/respond` (`reject_once` bloqueou `touch one.txt`, `allow_once` executou `touch two.txt` e voltou a pedir aprovação para `touch three.txt`, recusado com `reject_once`); `Só leitura` leu `secret.txt` e bloqueou `ro_blocked.txt`; `Projeto confinado` (`project`) escreveu `inside_ok.txt` dentro do projeto e bloqueou `escape.txt` fora; recusa pré-envio quando falta `bwrap`; ID inexistente preservado sem conversa substituta e modelo indisponível recusado. Conversas descartáveis limpas com `agy conversations clean --yes`; SHA-256 de `~/.gemini/antigravity-cli/settings.json` inalterado e `~/.gemini/config/hooks.json` não criado.
 - **Pendente / limites:** validação visual no navegador com a nova barra de aprovações ACP, adoção opcional de ACP em Multi/Hydra numa fase futura e decisão do utilizador sobre reiniciar a instância ativa na porta 4318 (preservada intacta, tal como todo o trabalho em curso dos outros agentes). Sem commit.
+
+### 219 — 2026-12-02 — Codex — retoma após interrupção do Antigravity
+
+- Conservado o turno stream-json até receber o fecho do processo interrompido. Em ACP, um cancelamento confirmado encerra o processo antigo e liberta a mesma sessão nativa para a continuação.
+- Testes com clientes simulados: 76 de Antigravity e mensagens em fila passaram. Os 25 testes de projetos passaram, incluindo a recusa de arquivo com uma aprovação ACP pendente.

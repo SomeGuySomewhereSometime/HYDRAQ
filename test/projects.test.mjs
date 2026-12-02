@@ -115,7 +115,8 @@ test('arquivo e restauro conservam o grupo com Antigravity, sem ignorar decisõe
   const agy=await clients.antigravity.create({cwd:dir,model:'gemini-4-argon',effort:'low'});
   agy.group=c.group;
   const archive=archived=>hub.organizeGroups({groups:[c.group],archived,revision:hub.projects.data.revision});
-  assert.equal(clients.antigravity.approvals,undefined);
+  clients.antigravity.approvals.set('agy-decision',{conversationId:agy.id});
+  try{await assert.rejects(archive(true),/decisão pendente/);}finally{clients.antigravity.approvals.delete('agy-decision');}
   clients.codex.approvals.set('teste',{conversationId:c.id});
   try{await assert.rejects(archive(true),/decisão pendente/);}finally{clients.codex.approvals.delete('teste');}
   agy.status='running';
